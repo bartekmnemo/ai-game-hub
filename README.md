@@ -1,0 +1,116 @@
+# ai-game-hub
+
+Lokalny serwer AI dla gier i innych projektów: **głos → tekst → LLM → głos + pamięć**. Działa w 100% offline, bez płatnych API.
+
+- **STT:** Whisper (faster-whisper, GPU albo CPU) z filtrem VAD; zapasowo Parakeet TDT (CPU).
+- **LLM:** dowolny model z [Ollamy] (testowane na Gemmie 4 12B): strumień tokenów, Structured Output (JSON Schema), myślenie włączane per żądanie.
+- **TTS:** Supertonic 3 (CPU), mowa płynie zdanie po zdaniu. 10 głosów bazowych plus mieszanki, wysokość (wiek) i presety postaci.
+- **Pamięć (SQLite):**
+  - Kronika sesji;
+  - prywatna pamięć NPC z automatycznym streszczaniem;
+  - stan NPC wobec gracza, np. złość 0–10.
+- **Gry wieloosobowe:** NPC wie, który gracz mówi. Jest tablica wyników i **sędzia**, który przyznaje albo odbiera punkty według zasad przysłanych przez grę.
+- **Interfejsy:** REST, WebSocket (`/ws/voice-turn`, `/ws/text-turn`), `/health`, przeglądarkowy **playground**.
+- **Bezpieczeństwo:** CORS, `X-API-Key` dla połączeń z zewnątrz, opcjonalny tunel Cloudflare, tryb bez okna.
+
+Hub nie zna zasad żadnej gry. Każda gra lub aplikacja wysyła w żądaniu swój prompt, schemat JSON i zasady punktacji. Cały kontrakt dla gier i agentów jest w **[API_CONTRACT.md](API_CONTRACT.md)**.
+
+Na RTX 5070 Ti + i5-14600K od końca mowy gracza do pierwszego dźwięku NPC mija **~0.85–1.0 s**.
+
+[Ollamy]: https://ollama.com
+
+## Szybki start
+
+1. **Python 3.11–3.13** i **[Ollama](https://ollama.com)**. Pobierz model, np. `ollama pull gemma3:12b`, i wpisz jego nazwę w `config.local.yaml` → `llm.model` (wzór w `config.local.example.yaml`).
+2. **Modele mowy:** patrz [Modele](#modele) niżej. Hub sam je znajdzie.
+3. **Uruchom** `start_hub.bat`. Przy pierwszym uruchomieniu tworzy `.venv` i instaluje `requirements.txt`.
+4. Otwórz **http://127.0.0.1:8000/playground**.
+
+| Polecenie | Co robi |
+|---|---|
+| `python -m hub` | start serwera (z oknem konsoli) |
+| `python -m hub --headless` | bez okna, logi w `logs\hub.log` (autostart) |
+| `python -m hub --tunnel` | tunel Cloudflare (wymaga `cloudflared` i `security.api_key`) |
+| `python -m hub models scan [--deep] [--save]` | pokazuje, które modele znalazł; `--save` zapisuje ścieżki do `config.local.yaml` |
+
+Z exe polecenia są te same: `ai-game-hub.exe --headless`, `ai-game-hub.exe models scan`.
+
+## Modele
+
+Hub **niczego nie pobiera i nie kopiuje**. Wyszukuje wagi tam, gdzie już leżą, i czyta je tylko do odczytu:
+- cache Hugging Face (`HF_HOME` / `HF_HUB_CACHE` / `~\.cache\huggingface`);
+- foldery innych aplikacji obok Huba;
+- `extra_search_roots` w configu.
+
+| Model | Rola | Pobranie (przykład) |
+|---|---|---|
+| Whisper large-v3 albo large-v3-turbo (faster-whisper) | główne STT | `hf download Systran/faster-whisper-large-v3` |
+| Supertonic 3 | główny TTS | model `Supertone/supertonic` (v3); folder z `onnx/` i `voice_styles/` |
+| Parakeet TDT 0.6B v3 (ONNX) | zapasowe STT, CPU (opcjonalne) | `hf download istupakov/parakeet-tdt-0.6b-v3-onnx` |
+| Silero VAD | wycinanie ciszy dla Parakeeta | pakiet `silero-vad`; Whisper ma własny, wbudowany |
+| LLM | odpowiedzi NPC, sędzia | `ollama pull <model>` |
+
+Jeśli model leży gdzie indziej, wpisz ścieżkę w `config.local.yaml` albo uruchom `models scan --deep --save`. Licencje modeli i bibliotek: [THIRD_PARTY.md](THIRD_PARTY.md).
+
+### Opcjonalnie: Piper (zapasowy TTS)
+
+Piper (`piper-tts`) ma licencję **GPL-3.0**, dlatego nie jest częścią Huba (MIT) ani exe. Jeśli go chcesz:
+```
+.venv\Scripts\pip install piper-tts
+```
+Potem dodaj polskie głosy `pl_PL-*.onnx` z `rhasspy/piper-voices` i podaj folder w `models.piper_dir`. Hub wykryje Pipera sam i użyje go, gdy Supertonic zawiedzie. Głosy Pipera są też dostępne wprost, np. `"voice_id": "piper:gosia"`.
+
+## Konfiguracja
+
+- **`config.yaml`:** uniwersalne ustawienia, część repozytorium.
+- **`config.local.yaml`:** ustawienia tylko dla Twojego komputera (ścieżki modeli, rdzenie CPU, inny model, klucz API). Nadpisuje `config.yaml` i jest w `.gitignore`. Wzór: `config.local.example.yaml`.
+
+## Głosy postaci
+
+- 10 głosów bazowych: **F1–F5 (damskie)** i **M1–M5 (męskie)**.
+- **Mieszanki** dają nowe barwy, np. `F2:0.7+F4:0.3`.
+- **Wiek** ustawia wysokość głosu (`pitch` 0.7–1.4). Tempo mowy się przy tym nie zmienia.
+- **Presety postaci** są w `config.yaml` → `tts.presets`: dziewczynka, chłopiec, nastolatki, kobieta, mężczyzna, babcia, dziadek i inne. Gra podaje po prostu `"voice_id": "babcia"`.
+
+W playgroundzie wybierz głos, przesuń suwak wysokości i kliknij **▶**.
+
+## Gry wieloosobowe, punkty i emocje
+
+Hub daje ogólne klocki, a zasady trzyma gra:
+- **`player_id` / `player_name` w turze:** NPC wie, kto teraz mówi, i nie myli graczy.
+- **`state_fields`:** pola JSON, np. `zlosc` 0–10, zapamiętywane dla każdej pary NPC i gracz.
+- **Tablica wyników sesji:** `GET/POST /api/scores/...`.
+- **Sędzia (`judge`):** po odpowiedzi NPC albo na koniec dialogu przyznaje i odbiera punkty według `rules` od gry. Widzi tablicę wyników, więc punktacja może zależeć od innych graczy. Ma limit myślenia (`think_budget_ms`).
+
+W playgroundzie są gotowe profile do wypróbowania: 🏆 Punkty za dialog, 🚪 Przekonaj NPC, 🌍 Wolny świat.
+
+## Myślenie modelu (think)
+
+Domyślna wartość jest w `config.yaml` → `llm.think` (`false`, czyli najszybsze odpowiedzi). Każde żądanie może ją nadpisać polem `"think": true | false | "low" | "medium" | "high"`.
+
+## Exe
+
+```
+build_exe.bat   →   dist\ai-game-hub\   (~330 MB, bez wag modeli, bez PyTorcha i bez Pipera)
+```
+Folder można przenieść w dowolne miejsce. `config.yaml`, `config.local.yaml`, `data\` i `logs\` leżą obok exe.
+
+## Testy
+
+```
+.venv\Scripts\python.exe tests\smoke_test.py --runs 5     # STT, TTS, LLM, WebSocket, pamięć, benchmark
+.venv\Scripts\python.exe tests\judge_test.py               # gracze, punkty, sędzia
+.venv\Scripts\python.exe tests\scenario_test.py            # próby oszukania AI, emocje, otwarty świat z 12 NPC
+```
+Wszystkie wymagają działającego Huba (`--url http://127.0.0.1:8000`).
+
+## Wskazówki wydajności
+
+- **Ollama:** ustaw zmienne systemowe `OLLAMA_FLASH_ATTENTION=1` i `OLLAMA_KV_CACHE_TYPE=q8_0`, potem zrestartuj Ollamę. `/health` → `ollama_env` pokazuje, czy są ustawione.
+- **VRAM:** model 12B (ctx 16k) zajmuje ~7.4 GB, Whisper na GPU ~1.5 GB. Inne programy na GPU mogą wypchnąć LLM częściowo na CPU, co bardzo go spowalnia. `/health` → `ollama.loaded[].on_gpu_percent` powinno wynosić 100.
+- **TTS:** `tts.steps: 4` (albo `tts_steps` w żądaniu) daje ~15% szybszy pierwszy dźwięk przy minimalnie gorszej jakości.
+- **CPU Intel P+E:** `cpu_affinity` w `config.local.yaml` przypina wątki STT i TTS do rdzeni P.
+
+## Licencja
+
+[MIT](LICENSE). Licencje bibliotek i modeli: [THIRD_PARTY.md](THIRD_PARTY.md).

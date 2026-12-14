@@ -1,0 +1,31 @@
+"""Stan aplikacji: ustawienia, silniki, pamięć."""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Optional
+
+from .config import Settings
+from .discovery import ModelInfo
+
+if TYPE_CHECKING:
+    from .engines.llm import OllamaClient
+    from .engines.stt import SttEngine
+    from .engines.tts import TtsEngine
+    from .memory.store import MemoryStore
+    from .tunnel import Tunnel
+
+
+@dataclass
+class HubState:
+    settings: Settings
+    models: dict[str, ModelInfo]
+    memory: "MemoryStore"
+    llm: "OllamaClient"
+    stt: Optional["SttEngine"] = None
+    tts: Optional["TtsEngine"] = None
+    tunnel: Optional["Tunnel"] = None
+    loading: bool = True
+    errors: dict[str, str] = field(default_factory=dict)
+    started_at: float = field(default_factory=time.time)
+    server: Any = None  # uvicorn.Server (do /admin/shutdown)

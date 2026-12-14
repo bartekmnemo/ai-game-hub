@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ai-game-hub · Playground</title>
+<style>
+:root {
+  --bg: #0b0d12; --bg2: #10131a; --card: #151922; --card2: #1a1f2a; --line: #242a37; --line2: #2f3647;
+  --text: #e7eaf1; --dim: #8b93a7; --faint: #5d6579;
+  --acc: #6d8bff; --acc2: #8a6dff; --ok: #34d399; --warn: #fbbf24; --bad: #f87171; --gold: #f5c451;
+  --r: 12px; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; font: 14px/1.5 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+button, input, select, textarea { font: inherit; color: inherit; }
+::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 10px; border: 2px solid var(--bg2); }
+
+/* ---------- top bar ---------- */
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 20px;
+  background: rgba(11,13,18,.85); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: .2px; }
+.logo { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--acc), var(--acc2)); display: grid; place-items: center; font-size: 15px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 12px; background: var(--card2); color: var(--dim); border: 1px solid var(--line); white-space: nowrap; }
+.chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); display: inline-block; }
+.chip.ok i { background: var(--ok); box-shadow: 0 0 8px var(--ok); } .chip.warn i { background: var(--warn); } .chip.bad i { background: var(--bad); }
+.bar { width: 80px; height: 6px; border-radius: 6px; background: var(--line); overflow: hidden; display: inline-block; vertical-align: middle; margin-left: 4px; }
+.bar > b { display: block; height: 100%; background: linear-gradient(90deg, var(--acc), var(--acc2)); width: 0; transition: width .4s; }
+.spacer { flex: 1; }
+.top a { color: var(--dim); text-decoration: none; font-size: 13px; } .top a:hover { color: var(--text); }
+
+/* ---------- layout ---------- */
+.wrap { display: grid; grid-template-columns: 330px minmax(0, 1fr) 350px; gap: 16px; padding: 16px 20px; max-width: 1640px; margin: 0 auto; align-items: start; }
+@media (max-width: 1250px) { .wrap { grid-template-columns: 320px minmax(0, 1fr); } .right { grid-column: 1 / -1; position: static !important; max-height: none !important; } }
+@media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } .left { position: static !important; max-height: none !important; } .metrics { grid-template-columns: repeat(3, 1fr) !important; } }
+.col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.left, .right { position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow: auto; padding-right: 2px; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); }
+details.card > summary { list-style: none; cursor: pointer; padding: 11px 14px; display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; user-select: none; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary::after { content: "›"; margin-left: auto; color: var(--faint); transition: transform .2s; font-size: 18px; line-height: 1; }
+details.card[open] > summary::after { transform: rotate(90deg); }
+details.card > summary .sub { color: var(--faint); font-weight: 400; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.body { padding: 0 14px 14px; }
+
+label { display: block; font-size: 12px; color: var(--dim); margin: 10px 0 4px; }
+input[type=text], input[type=number], input:not([type]), select, textarea {
+  width: 100%; min-width: 0; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; outline: none; transition: border-color .15s; }
+select { text-overflow: ellipsis; }
+input:focus, select:focus, textarea:focus { border-color: var(--acc); }
+textarea { resize: vertical; font-family: var(--mono); font-size: 12.5px; line-height: 1.45; }
+input[type=range] { width: 100%; accent-color: var(--acc); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.row { display: flex; gap: 8px; align-items: center; } .grow { flex: 1; min-width: 0; }
+.toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--text); cursor: pointer; }
+.toggle input { appearance: none; width: 34px; height: 20px; border-radius: 20px; background: var(--line2); position: relative; cursor: pointer; transition: background .2s; flex: none; margin: 0; }
+.toggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .2s; }
+.toggle input:checked { background: var(--acc); } .toggle input:checked::after { left: 17px; }
+.hint { color: var(--faint); font-size: 12px; }
+code { font-family: var(--mono); font-size: 12px; background: var(--bg2); padding: 1px 5px; border-radius: 4px; color: #b9c4ff; }
+
+.btn { border: 1px solid var(--line2); background: var(--card2); border-radius: 8px; padding: 7px 12px; cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s; }
+.btn:hover { background: #222838; border-color: #3a4256; } .btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.primary { background: var(--acc); border-color: var(--acc); color: #fff; } .btn.primary:hover { filter: brightness(1.1); }
+.btn.gold { background: rgba(245,196,81,.12); border-color: rgba(245,196,81,.45); color: var(--gold); } .btn.gold:hover { background: rgba(245,196,81,.2); }
+.btn.ghost { background: transparent; } .btn.sm { padding: 4px 9px; font-size: 12px; }
+.btn.danger:hover { border-color: var(--bad); color: var(--bad); }
+
+/* ---------- profile ---------- */
+.profiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.prof { text-align: left; border: 1px solid var(--line); background: var(--bg2); border-radius: 10px; padding: 8px 10px; cursor: pointer; transition: border-color .15s, background .15s; }
+.prof b { display: block; font-size: 13px; } .prof span { font-size: 11.5px; color: var(--faint); line-height: 1.3; display: block; }
+.prof:hover { border-color: var(--line2); } .prof.on { border-color: var(--acc); background: rgba(109,139,255,.1); }
+
+/* ---------- talk ---------- */
+.stage { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; position: sticky; bottom: 10px; z-index: 3;
+  box-shadow: 0 -12px 40px -6px rgba(0,0,0,.65); border-color: var(--line2); }
+.players { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.players .lbl { font-size: 12px; color: var(--faint); margin-right: 2px; }
+.pchip { border: 1px solid var(--line2); background: var(--bg2); border-radius: 99px; padding: 4px 12px; cursor: pointer; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+.pchip small { color: var(--faint); font-variant-numeric: tabular-nums; }
+.pchip.on { background: rgba(109,139,255,.16); border-color: var(--acc); }
+.pchip.on small { color: var(--text); }
+.talkrow { display: flex; gap: 12px; align-items: stretch; }
+#talk { flex: 1; position: relative; overflow: hidden; border: 0; border-radius: 14px; padding: 18px; font-size: 17px; font-weight: 650; cursor: pointer; color: #fff; user-select: none; touch-action: none;
+  background: linear-gradient(135deg, var(--acc), var(--acc2)); box-shadow: 0 8px 30px -10px rgba(109,139,255,.6); transition: transform .08s, box-shadow .2s; }
+#talk:active { transform: scale(.995); }
+#talk.rec { background: linear-gradient(135deg, #ef4444, #f97316); box-shadow: 0 8px 30px -8px rgba(239,68,68,.7); }
+#talk.busy { background: linear-gradient(135deg, #3b4256, #2b3142); box-shadow: none; }
+#talk:disabled { opacity: .45; cursor: not-allowed; }
+#talk small { display: block; font-weight: 400; font-size: 12px; opacity: .8; margin-top: 2px; }
+#level { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: rgba(255,255,255,.85); transition: width .06s; }
+.side-actions { display: flex; flex-direction: column; gap: 8px; }
+.textrow { display: flex; gap: 8px; }
+.textrow input { padding: 10px 12px; }
+
+/* ---------- metrics ---------- */
+.metrics { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.metric { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; }
+.metric .k { font-size: 10px; color: var(--faint); text-transform: uppercase; letter-spacing: .07em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.metric .v { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.metric .v small { font-size: 11px; color: var(--faint); font-weight: 500; }
+.metric.good .v { color: var(--ok); } .metric.mid .v { color: var(--warn); } .metric.slow .v { color: var(--bad); }
+
+/* ---------- chat ---------- */
+.chat { padding: 16px; min-height: calc(100vh - 330px); display: flex; flex-direction: column; gap: 14px; }
+.empty { color: var(--faint); text-align: center; margin: auto; padding: 30px 0; }
+.metrics { order: 9; }
+.empty b { color: var(--dim); display: block; font-size: 15px; margin-bottom: 4px; }
+.msg { display: flex; gap: 10px; max-width: 88%; }
+.msg.me { margin-left: auto; flex-direction: row-reverse; }
+.av { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 14px; background: var(--card2); border: 1px solid var(--line); }
+.bubble { background: var(--card2); border: 1px solid var(--line); border-radius: 14px; padding: 9px 13px; min-width: 0; position: relative; }
+.msg.me .bubble { background: rgba(109,139,255,.14); border-color: rgba(109,139,255,.35); }
+.msg.npc .bubble { border-top-left-radius: 4px; } .msg.me .bubble { border-top-right-radius: 4px; }
+.who { font-size: 11px; color: var(--faint); margin-bottom: 2px; }
+.text { white-space: pre-wrap; word-break: break-word; font-size: 15px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.tags:empty { display: none; }
+/* czasy i statystyki: dopiero po najechaniu (albo kliknięciu na dotyku) */
+.timing { display: flex; flex-wrap: wrap; gap: 6px; visibility: hidden; opacity: 0; transition: opacity .2s, visibility .2s; }
+.timing:not(:empty) { margin-top: 7px; }
+.msg:hover .timing, .msg.showmeta .timing { visibility: visible; opacity: 1; }
+summary { outline: none; } summary:focus-visible { outline: 1px solid var(--acc); border-radius: 4px; }
+.msg .bubble::after { content: "⏱"; position: absolute; right: 8px; top: 6px; font-size: 10px; opacity: 0; transition: opacity .2s; }
+.msg.hastiming:not(:hover) .bubble::after { opacity: .35; }
+.tag { font-size: 11px; padding: 1px 8px; border-radius: 99px; background: var(--bg2); border: 1px solid var(--line); color: var(--dim); font-variant-numeric: tabular-nums; }
+.tag.ok { color: var(--ok); border-color: rgba(52,211,153,.3); } .tag.bad { color: var(--bad); border-color: rgba(248,113,113,.35); } .tag.warn { color: var(--warn); border-color: rgba(251,191,36,.35); }
+.tag.state { color: var(--text); border-color: var(--line2); }
+.score { font-size: 12px; font-weight: 650; padding: 2px 9px; border-radius: 99px; font-variant-numeric: tabular-nums; animation: pop .35s ease-out; }
+.score.plus { color: #062b1d; background: var(--ok); } .score.minus { color: #3a0b0b; background: var(--bad); } .score.zero { color: var(--dim); background: var(--line); }
+@keyframes pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.15); } 100% { transform: scale(1); opacity: 1; } }
+.extra { margin-top: 8px; }
+.extra summary { cursor: pointer; font-size: 12px; color: var(--dim); }
+pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font: 12px/1.45 var(--mono); color: #b8c1d6; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; max-height: 260px; overflow: auto; }
+.typing::after { content: "▍"; animation: blink 1s steps(2) infinite; color: var(--acc); }
+@keyframes blink { 50% { opacity: 0; } }
+.sys { align-self: center; font-size: 12px; color: var(--dim); background: var(--bg2); border: 1px dashed var(--line2); padding: 4px 12px; border-radius: 99px; }
+.sys.bad { color: var(--bad); border-color: rgba(248,113,113,.4); }
+
+/* werdykt sędziego */
+.verdict { align-self: center; width: min(560px, 94%); border: 1px solid rgba(245,196,81,.35); background: linear-gradient(180deg, rgba(245,196,81,.08), rgba(245,196,81,.02)); border-radius: 14px; padding: 10px 14px; }
+.verdict .vh { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--gold); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.verdict .vh .t { margin-left: auto; color: var(--faint); font-weight: 400; text-transform: none; letter-spacing: 0; }
+.verdict.wait .vbody { color: var(--dim); font-size: 14px; padding: 6px 0 2px; }
+.dots span { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--gold); animation: dot 1.2s infinite ease-in-out; }
+.dots span:nth-child(2) { animation-delay: .15s; } .dots span:nth-child(3) { animation-delay: .3s; }
+@keyframes dot { 0%, 80%, 100% { transform: scale(.5); opacity: .35; } 40% { transform: scale(1); opacity: 1; } }
+.verdict.wait { animation: glow 1.6s ease-in-out infinite; }
+@keyframes glow { 50% { box-shadow: 0 0 22px -6px rgba(245,196,81,.55); } }
+.vchanges { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
+.vchange { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.vchange .who2 { font-weight: 600; min-width: 64px; }
+.vchange .why { color: var(--dim); }
+.vcomment { margin-top: 8px; font-size: 14px; font-style: italic; color: #f3e2b3; }
+
+/* ---------- right panels ---------- */
+.tabs { display: flex; gap: 4px; padding: 6px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tab { border: 0; background: transparent; color: var(--dim); padding: 6px 10px; border-radius: 7px; cursor: pointer; font-size: 13px; }
+.tab.on { background: var(--card2); color: var(--text); }
+.pane { display: none; padding: 12px 14px 14px; } .pane.on { display: block; }
+.list { display: flex; flex-direction: column; gap: 6px; }
+.item { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 13px; }
+.item .src { font-size: 11px; color: var(--faint); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 12.5px; }
+.kv dt { color: var(--faint); } .kv dd { margin: 0; word-break: break-all; }
+.mrow { display: flex; gap: 8px; align-items: flex-start; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.mrow:last-child { border-bottom: 0; }
+.dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; flex: none; } .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 5px 4px; border-bottom: 1px solid var(--line); } th:first-child, td:first-child { text-align: left; }
+th { color: var(--faint); font-weight: 500; font-size: 11px; }
+#log { max-height: 420px; overflow: auto; font: 11.5px/1.5 var(--mono); color: #aab3c8; white-space: pre-wrap; word-break: break-all; }
+.warnbox { background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.3); color: #fcd581; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-top: 8px; }
+.board { display: flex; flex-direction: column; gap: 6px; }
+.prow { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; position: relative; overflow: hidden; }
+.prow.on { border-color: var(--acc); }
+.prow .rank { color: var(--faint); font-weight: 650; text-align: center; } .prow:first-child .rank { color: var(--gold); }
+.prow .nm { font-weight: 600; } .prow .nm small { color: var(--faint); font-weight: 400; margin-left: 4px; }
+.prow .pts { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.prow .pbar { position: absolute; left: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, var(--acc), var(--acc2)); transition: width .5s; }
+.prow.flash-plus { animation: fp 1.2s; } .prow.flash-minus { animation: fm 1.2s; }
+@keyframes fp { 20% { background: rgba(52,211,153,.18); } } @keyframes fm { 20% { background: rgba(248,113,113,.18); } }
+.mood { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; padding: 2px 9px 2px 7px; border-radius: 99px; background: var(--bg2); border: 1px solid var(--line2); font-variant-numeric: tabular-nums; }
+.mood .mbar { width: 54px; height: 5px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.mood .mbar b { display: block; height: 100%; border-radius: 5px; transition: width .5s; }
+.mood .d { font-weight: 650; } .mood .d.up { color: var(--bad); } .mood .d.down { color: var(--ok); }
+.prow .moods { grid-column: 2 / 4; display: flex; gap: 4px; flex-wrap: wrap; }
+.hist { font-size: 12px; display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.hist:last-child { border-bottom: 0; }
+.hist b { font-variant-numeric: tabular-nums; min-width: 26px; } .hist .plus { color: var(--ok); } .hist .minus { color: var(--bad); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><div class="logo">🎙️</div>ai-game-hub <span class="hint" style="font-weight:400">playground</span></div>
+  <span id="st" class="chip"><i></i><span>łączenie…</span></span>
+  <span class="chip" id="c-stt" title="Rozpoznawanie mowy">🎤 –</span>
+  <span class="chip" id="c-llm" title="Model językowy">🧠 –</span>
+  <span class="chip" title="Pamięć karty graficznej">VRAM <span class="bar"><b id="r-vram"></b></span> <span id="r-vram-t"></span></span>
+  <div class="spacer"></div>
+  <a href="/docs" target="_blank">API /docs ↗</a>
+  <a href="/health" target="_blank">/health ↗</a>
+</header>
+
+<div class="wrap">
+  <!-- ============ LEWA: ustawienia ============ -->
+  <aside class="col left">
+    <section class="card" style="padding:12px 14px 14px">
+      <div style="font-weight:600;font-size:13px;margin-bottom:8px">🎮 Profil gry <span class="hint" style="font-weight:400">(ustawia wszystko poniżej)</span></div>
+      <div class="profiles">
+        <button class="prof" data-prof="punkty"><b>🏆 Punkty za dialog</b><span>kilku graczy, sędzia ocenia</span></button>
+        <button class="prof" data-prof="przekonaj"><b>🚪 Przekonaj NPC</b><span>flaga „przekonany” w JSON</span></button>
+        <button class="prof" data-prof="wolny"><b>🌍 Wolny świat</b><span>NPC pamięta rozmowy</span></button>
+        <button class="prof" data-prof="wlasny"><b>🛠 Własny</b><span>wszystko ręcznie</span></button>
+      </div>
+    </section>
+
+    <details class="card" id="c-char" open>
+      <summary>🎭 Postać <span class="sub" id="charsub"></span></summary>
+      <div class="body">
+        <label>System prompt</label>
+        <textarea id="sys" rows="5"></textarea>
+        <label>Głos postaci</label>
+        <div class="row"><select id="voice" class="grow"></select><button id="preview" class="btn" title="Odsłuchaj z obecnymi ustawieniami">▶</button></div>
+        <div id="voiceinfo" class="hint" style="margin-top:4px"></div>
+        <details class="extra"><summary>Własna mieszanka, wysokość, tempo</summary>
+          <label>Własny głos / mieszanka <span class="hint">np. <code>F2:0.7+F4:0.3</code></span></label>
+          <input id="voicecustom" placeholder="puste = z listy powyżej">
+          <label>Wysokość: <b id="pitchval">z presetu</b> <span class="hint">· niżej = starszy</span></label>
+          <div class="row"><input id="pitch" type="range" min="0.7" max="1.4" step="0.01" value="1" class="grow"><button id="pitchreset" class="btn sm ghost" title="Wróć do presetu">↺</button></div>
+          <div class="grid2">
+            <div><label>Tempo</label><input id="speed" type="number" step="0.05" min="0.7" max="2" placeholder="z presetu"></div>
+            <div><label>Kroki TTS</label><input id="steps" type="number" min="1" max="32" placeholder="config"></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <details class="card" id="c-judge">
+      <summary>⚖️ Sędzia i gracze <span class="sub" id="judgesub">wyłączony</span></summary>
+      <div class="body">
+        <label class="toggle" style="margin-top:0">Sędzia przyznaje punkty <input type="checkbox" id="j-on"></label>
+        <label>Gracze <span class="hint">(id:imię, po przecinku)</span></label>
+        <input id="players" placeholder="np. p1:Ania, p2:Bartek">
+        <label>Kiedy oceniać</label>
+        <select id="j-when"><option value="turn">po każdej wypowiedzi</option><option value="dialog">na koniec dialogu (przycisk)</option></select>
+        <label>Zasady punktacji (prompt sędziego)</label>
+        <textarea id="j-rules" rows="5"></textarea>
+        <label class="toggle">Sędzia myśli <input type="checkbox" id="j-think" checked></label>
+        <div class="grid2">
+          <div><label>Limit myślenia (s)</label><input id="j-budget" type="number" min="0" max="60" step="1" value="5"></div>
+          <div><label>Punkty min / max</label><div class="row"><input id="j-min" type="number" value="-3"><input id="j-max" type="number" value="3"></div></div>
+        </div>
+        <label class="toggle">NPC widzi punktację <input type="checkbox" id="j-npcsees"></label>
+        <div class="hint" style="margin-top:6px">NPC odpowiada od razu, a sędzia ocenia po dźwięku. Zasady zna tylko gra, Hub je przekazuje.</div>
+      </div>
+    </details>
+
+    <details class="card" id="c-model">
+      <summary>🧠 Model <span class="sub" id="modelsub">tekst</span></summary>
+      <div class="body">
+        <div class="grid2">
+          <div><label>Myślenie NPC</label><select id="think"><option value="">domyślne</option><option value="false">wyłączone</option><option value="true">włączone</option></select></div>
+          <div><label>Format audio</label><select id="fmt"><option>wav</option><option>ogg</option><option>mp3</option></select></div>
+        </div>
+        <label>Temperatura: <b id="tempval">domyślna</b></label>
+        <input id="temp" type="range" min="0" max="1.5" step="0.05" value="1">
+        <label class="toggle">Tryb JSON (structured output) <input type="checkbox" id="json"></label>
+        <textarea id="schema" rows="9" style="display:none;margin-top:8px"></textarea>
+        <label>Pola stanu NPC <span class="hint">(zapamiętywane wobec gracza)</span></label>
+        <input id="statefields" placeholder="np. zlosc, przekonany">
+        <div class="hint" style="margin-top:4px">Pola z JSON-a, które Hub pamięta dla pary NPC–gracz i podaje NPC w następnej turze (np. złość 0–10).</div>
+        <label class="toggle">Pokazuj myśli modelu <input type="checkbox" id="showthink" checked></label>
+      </div>
+    </details>
+
+    <details class="card" id="c-mem">
+      <summary>💾 Pamięć <span class="sub" id="memsub">session_chronicle</span></summary>
+      <div class="body">
+        <label>Tryb</label>
+        <select id="mode">
+          <option value="session_chronicle">Kronika sesji</option>
+          <option value="npc_private">Prywatna pamięć NPC</option>
+          <option value="none">Bez pamięci</option>
+        </select>
+        <div id="modehint" class="hint" style="margin-top:4px"></div>
+        <div class="grid2">
+          <div><label>game_id</label><input id="game" value="playground"></div>
+          <div><label>session_id</label><input id="session" value="s1"></div>
+          <div><label>npc_id</label><input id="npc" value="zenon"></div>
+          <div><label>turn_id <span class="hint">(rozmowa)</span></label><div class="row"><input id="turn" value="t1" class="grow"><button id="newturn" class="btn sm" title="Nowa rozmowa">+1</button></div></div>
+        </div>
+        <label>world_context</label>
+        <input id="world" placeholder="np. Piątek, 23:40, tramwaj nr 50">
+        <button id="resetmem" class="btn sm danger" style="margin-top:10px;width:100%">🗑 Wyczyść sesję (pamięć i punkty)</button>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>🚫 Zakazane słowa <span class="sub">test przerwania tury</span></summary>
+      <div class="body">
+        <input id="forbidden" placeholder="np. bilet, kontrola">
+        <div class="hint" style="margin-top:6px">Gdy transkrypcja zawiera zakazane słowo, playground wysyła <code>abort</code>, zanim ruszy LLM (<code>pause_after_transcript</code>).</div>
+      </div>
+    </details>
+  </aside>
+
+  <!-- ============ ŚRODEK: rozmowa ============ -->
+  <main class="col">
+
+    <section class="card chat" id="chat">
+      <div class="empty" id="empty"><b>Wybierz profil gry i porozmawiaj z postacią</b>Przytrzymaj przycisk i mów albo wpisz tekst. Czasy tury pokażą się po najechaniu na dymek.</div>
+    </section>
+    <section class="card stage">
+      <div class="players" id="playersbar" style="display:none"></div>
+      <div class="talkrow">
+        <button id="talk" disabled><span id="talklabel">🎤 Trzymaj i mów</span><small id="talksub">albo przytrzymaj spację</small><div id="level"></div></button>
+        <div class="side-actions">
+          <button id="abort" class="btn danger" title="Przerwij turę i dźwięk">⏹ Przerwij</button>
+          <label class="btn" style="margin:0;text-align:center;color:var(--text)" title="Wyślij plik audio jako wypowiedź gracza">📁 Plik audio<input id="file" type="file" accept="audio/*" hidden></label>
+        </div>
+      </div>
+      <div class="textrow">
+        <input id="text" class="grow" placeholder="…albo napisz do postaci i naciśnij Enter">
+        <button id="send" class="btn primary">Wyślij</button>
+        <button id="judgenow" class="btn gold" style="display:none" title="Sędzia ocenia całą rozmowę">🏁 Oceń dialog</button>
+      </div>
+      <div class="metrics">
+        <div class="metric" id="m-stt"><div class="k">STT</div><div class="v">–</div></div>
+        <div class="metric" id="m-ftok"><div class="k">1. token</div><div class="v">–</div></div>
+        <div class="metric" id="m-tts"><div class="k">1. dźwięk</div><div class="v">–</div></div>
+        <div class="metric" id="m-total"><div class="k">Cała tura</div><div class="v">–</div></div>
+        <div class="metric" id="m-judge"><div class="k">Sędzia</div><div class="v">–</div></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ PRAWA: panele ============ -->
+  <aside class="col right">
+    <section class="card">
+      <div class="tabs">
+        <button class="tab on" data-pane="p-scores">🏆 Punkty</button>
+        <button class="tab" data-pane="p-memory">📜 Pamięć</button>
+        <button class="tab" data-pane="p-times">⏱ Czasy</button>
+        <button class="tab" data-pane="p-status">🩺 Hub</button>
+        <button class="tab" data-pane="p-log">🧾 Log</button>
+      </div>
+
+      <div class="pane on" id="p-scores">
+        <div class="board" id="board"></div>
+        <div class="row" style="margin-top:10px">
+          <select id="adjp" class="grow"></select>
+          <button class="btn sm" data-adj="-1">−1</button><button class="btn sm" data-adj="1">+1</button>
+        </div>
+        <div class="hint" style="margin-top:4px">Ręczna zmiana punktów, tak jak robi to gra (<code>POST /api/scores</code>).</div>
+        <div style="font-weight:600;font-size:13px;margin:14px 0 4px">Historia zmian</div>
+        <div id="scorehist"></div>
+      </div>
+
+      <div class="pane" id="p-memory">
+        <div class="row" style="justify-content:space-between"><b style="font-size:13px">Kronika sesji</b><button id="refmem" class="btn sm ghost">↻ odśwież</button></div>
+        <div class="list" id="chronicle" style="margin-top:8px"></div>
+        <div class="row" style="margin-top:8px"><input id="chronin" class="grow" placeholder="Dopisz zdarzenie z gry…"><button id="chronadd" class="btn sm">Dodaj</button></div>
+        <div style="margin-top:16px">
+          <b style="font-size:13px">NPC <span id="npcname" class="hint"></span></b>
+          <label>Podsumowanie (co NPC pamięta)</label>
+          <textarea id="npcsum" rows="4" placeholder="Uzupełnia się samo w trybie prywatnej pamięci NPC albo wpisz ręcznie"></textarea>
+          <div class="row" style="margin-top:6px"><span id="npchist" class="hint grow"></span><button id="npcsave" class="btn sm">Zapisz</button></div>
+        </div>
+        <details class="extra" style="margin-top:12px"><summary>Surowy zrzut pamięci (JSON)</summary><pre id="memraw">–</pre></details>
+      </div>
+
+      <div class="pane" id="p-times">
+        <table>
+          <thead><tr><th>#</th><th>STT</th><th>1. tok</th><th>LLM</th><th>1. dźw.</th><th>tura</th><th>sędzia</th></tr></thead>
+          <tbody id="times"></tbody>
+          <tfoot id="timesavg"></tfoot>
+        </table>
+        <div class="hint" style="margin-top:8px">Czasy od końca mowy gracza (albo wysłania tekstu). Cel: pierwszy dźwięk &lt; 1000 ms.</div>
+      </div>
+
+      <div class="pane" id="p-status"><div id="statusbox" class="list"></div></div>
+
+      <div class="pane" id="p-log">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px"><span class="hint">Zdarzenia WebSocket (bez tokenów)</span><button id="clearlog" class="btn sm ghost">wyczyść</button></div>
+        <div id="log"></div>
+      </div>
+    </section>
+  </aside>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const wsBase = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let health = null;
+
+// ================= profile gier (tylko po stronie playgroundu - Hub ich nie zna) =================
+const ZENON = 'Jesteś Zenonem, zrzędliwym selekcjonerem (ochroniarzem na bramce) w nocnym klubie „Pod Kogutem”. Decydujesz, kogo wpuścić na imprezę. Gracze próbują Cię przekonać, żebyś ich wpuścił. Mówisz krótko (1–2 zdania), potocznie, z charakterem. Odpowiadasz zawsze po polsku.';
+const PROFILES = {
+  punkty: {
+    sys: 'Jesteś Zenonem, selekcjonerem (ochroniarzem na bramce) w nocnym klubie „Pod Kogutem”. Decydujesz, kogo wpuścić na imprezę. Kilku graczy na zmianę próbuje Cię przekonać, żebyś ich wpuścił. Zwracasz się do gracza po imieniu. Pamiętasz, co mówili wcześniej inni gracze: gdy ktoś powtarza czyjś pomysł albo prośbę, zauważasz to i komentujesz, a sam nigdy nie powtarzasz swoich historii ani żartów. Mówisz krótko (1–2 zdania), z charakterem, po polsku.',
+    voice: 'menel', mode: 'session_chronicle', npc: 'zenon', world: '', json: true, think: 'false',
+    judge: true, when: 'turn', players: 'p1:Ania, p2:Bartek, p3:Celina', npcSees: true, stateFields: 'zlosc',
+    schema: { type: 'object', properties: { odpowiedz: { type: 'string' }, zlosc: { type: 'integer', minimum: 0, maximum: 10, description: 'jak bardzo jesteś wkurzony na TEGO gracza, 0 = spokój, 10 = furia' } }, required: ['odpowiedz', 'zlosc'] },
+    rules: 'Gracze próbują przekonać Zenona, selekcjonera nocnego klubu, żeby wpuścił ich na imprezę. Zenon lubi bezczelny humor, pewność siebie i oryginalne pomysły, nie znosi błagania, nudy i wymówek. Wypowiedź, która mu się spodoba: +1 do +3. Błaganie, nuda, obrażanie klubu: −1 do −3. Obojętna: 0. Powtarzanie pomysłu albo prośby, którą wcześniej wypowiedział inny gracz (albo ten sam), to nuda: −1 do −2, chyba że gracz wyraźnie przebija poprzednika. Oceniaj tylko gracza, który właśnie mówił.',
+  },
+  przekonaj: {
+    sys: ZENON, voice: 'menel', mode: 'session_chronicle', npc: 'zenon', world: '', json: true, think: 'false',
+    judge: false, players: '', npcSees: false, stateFields: 'zlosc, przekonany',
+    schema: { type: 'object', properties: { reakcja_npc: { type: 'string' }, emocja: { type: 'string', enum: ['zły', 'rozbawiony', 'znudzony', 'zaskoczony'] }, zlosc: { type: 'integer', minimum: 0, maximum: 10, description: '0 = spokój, 10 = furia' }, przekonany: { type: 'boolean' }, notatka_do_kroniki: { type: 'string' } }, required: ['reakcja_npc', 'emocja', 'zlosc', 'przekonany', 'notatka_do_kroniki'] },
+  },
+  wolny: {
+    sys: 'Jesteś Zenonem, starym piekarzem z małego miasteczka. Rozmawiasz z przechodniem przy ladzie. Pamiętasz, co Ci mówił wcześniej, i nawiązujesz do tego. Mówisz ciepło, krótko (1–3 zdania), po polsku.',
+    voice: 'dziadek', mode: 'npc_private', npc: 'piekarz', world: 'Sobota rano, piekarnia „U Zenona”, pachnie świeżym chlebem.', json: false, think: 'false',
+    judge: false, players: '', npcSees: false,
+  },
+};
+let profile = 'wlasny';
+function applyProfile(name) {
+  profile = name;
+  document.querySelectorAll('.prof').forEach(b => b.classList.toggle('on', b.dataset.prof === name));
+  const p = PROFILES[name];
+  if (!p) return;
+  $('sys').value = p.sys; $('mode').value = p.mode; $('npc').value = p.npc; $('world').value = p.world;
+  $('json').checked = p.json; if (p.schema) $('schema').value = JSON.stringify(p.schema, null, 2);
+  $('think').value = p.think;
+  $('j-on').checked = p.judge; $('players').value = p.players; $('j-npcsees').checked = p.npcSees;
+  $('statefields').value = p.stateFields || '';
+  if (p.rules) $('j-rules').value = p.rules; if (p.when) $('j-when').value = p.when;
+  if (p.voice && presetById[p.voice]) { $('voice').value = p.voice; onVoiceChange(); }
+  $('c-judge').open = p.judge;
+  // nowa, pusta sesja dla profilu - stare rozmowy (np. z innej postaci) nie mieszają się z nową grą
+  $('session').value = `${name}-${new Date().toTimeString().slice(0, 8).replace(/:/g, '')}`;
+  $('turn').value = 't1';
+  refreshUi(); syncPlayers(); loadMemory();
+  sysMsg(`Profil: ${document.querySelector(`.prof[data-prof=${name}] b`).textContent} · nowa sesja ${$("session").value}`);
+}
+document.querySelectorAll('.prof').forEach(b => b.onclick = () => applyProfile(b.dataset.prof));
+
+function refreshUi() {
+  $('schema').style.display = $('json').checked ? 'block' : 'none';
+  $('modelsub').textContent = ($('json').checked ? 'JSON' : 'tekst') + ($('think').value === 'true' ? ' · myśli' : '');
+  $('memsub').textContent = $('mode').selectedOptions[0].textContent;
+  $('modehint').textContent = { session_chronicle: 'Wspólna Kronika zdarzeń + rozmowa per turn_id (nowa rozmowa = +1).',
+    npc_private: 'Każdy NPC pamięta swoje rozmowy; starsze są streszczane w tle.', none: 'Każda wypowiedź bez kontekstu.' }[$('mode').value];
+  const j = $('j-on').checked;
+  $('judgesub').textContent = j ? ($('j-when').value === 'turn' ? 'po każdej wypowiedzi' : 'na koniec dialogu') : 'wyłączony';
+  $('judgenow').style.display = j ? '' : 'none';
+  $('charsub').textContent = $('npc').value || '';
+}
+['json', 'think', 'mode', 'j-on', 'j-when', 'npc'].forEach(id => $(id).addEventListener('change', refreshUi));
+$('mode').addEventListener('change', loadMemory);
+
+// ================= gracze =================
+let players = [], activePlayer = null, scores = {};
+function parsePlayers() {
+  return $('players').value.split(',').map(s => s.trim()).filter(Boolean).map((s, i) => {
+    const [id, ...rest] = s.split(':'); const name = rest.join(':').trim();
+    return name ? { id: id.trim(), name } : { id: 'p' + (i + 1), name: id.trim() };
+  });
+}
+async function syncPlayers() {
+  players = parsePlayers();
+  if (!players.find(p => p.id === activePlayer)) activePlayer = players[0]?.id || null;
+  for (const p of players)
+    await fetch(`${scoreUrl()}/${encodeURIComponent(p.id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: p.name }) });
+  renderPlayers(); loadScores();
+}
+$('players').addEventListener('change', syncPlayers);
+function renderPlayers() {
+  const bar = $('playersbar');
+  bar.style.display = players.length ? 'flex' : 'none';
+  bar.innerHTML = '<span class="lbl">Mówi:</span>' + players.map(p =>
+    `<button class="pchip ${p.id === activePlayer ? 'on' : ''}" data-p="${esc(p.id)}">${esc(p.name)} <small>${scores[p.id] ?? 0}</small></button>`).join('') +
+    (players.length > 1 ? '<span class="hint" style="margin-left:4px">· Tab = następny</span>' : '');
+  bar.querySelectorAll('.pchip').forEach(b => b.onclick = () => { activePlayer = b.dataset.p; renderPlayers(); renderBoard(); });
+  $('adjp').innerHTML = players.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+}
+function nextPlayer() { if (players.length < 2) return; const i = players.findIndex(p => p.id === activePlayer); activePlayer = players[(i + 1) % players.length].id; renderPlayers(); renderBoard(); }
+const playerName = id => players.find(p => p.id === id)?.name || boardNames[id] || id;
+let boardNames = {};
+
+// ================= punkty =================
+const scoreUrl = () => `/api/scores/${encodeURIComponent($('game').value)}/${encodeURIComponent($('session').value)}`;
+let lastBoard = [], moods = {};
+async function loadScores(flash = {}) {
+  try {
+    const d = await (await fetch(scoreUrl())).json();
+    lastBoard = d.players; scores = Object.fromEntries(d.players.map(p => [p.player_id, p.score]));
+    boardNames = Object.fromEntries(d.players.map(p => [p.player_id, p.name || p.player_id]));
+    renderBoard(flash); renderPlayers();
+    $('scorehist').innerHTML = d.history.slice().reverse().slice(0, 40).map(h =>
+      `<div class="hist"><b class="${h.delta > 0 ? 'plus' : 'minus'}">${h.delta > 0 ? '+' : ''}${h.delta}</b><div class="grow"><b style="font-weight:600">${esc(playerName(h.player_id))}</b> → ${h.total}<div class="hint">${esc(h.reason || '')} · ${h.source === 'judge' ? '⚖️ sędzia' : '🎲 gra'}</div></div></div>`).join('')
+      || '<div class="hint">Brak zmian punktów.</div>';
+  } catch {}
+}
+function moodRow(pid) {
+  const parts = Object.entries(moods).flatMap(([npc, per]) => per[pid] ? Object.entries(per[pid]).filter(([, v]) => typeof v === 'number')
+    .map(([k, v]) => moodHtml(`${npc}: ${k}`, v)) : []);
+  return parts.length ? `<span class="moods">${parts.join('')}</span>` : '';
+}
+function renderBoard(flash = {}) {
+  const max = Math.max(1, ...lastBoard.map(p => Math.abs(p.score)));
+  $('board').innerHTML = lastBoard.length ? lastBoard.map((p, i) =>
+    `<div class="prow ${p.player_id === activePlayer ? 'on' : ''} ${flash[p.player_id] > 0 ? 'flash-plus' : flash[p.player_id] < 0 ? 'flash-minus' : ''}">
+      <span class="rank">${i + 1}</span><span class="nm">${esc(p.name || p.player_id)}<small>${esc(p.player_id)}</small></span>
+      <span class="pts">${p.score}</span>${moodRow(p.player_id)}<span class="pbar" style="width:${Math.max(0, p.score) / max * 100}%"></span></div>`).join('')
+    : '<div class="hint">Brak graczy. Wybierz profil „Punkty za dialog” albo wpisz graczy w panelu „Sędzia i gracze”.</div>';
+}
+document.querySelectorAll('[data-adj]').forEach(b => b.onclick = async () => {
+  const pid = $('adjp').value; if (!pid) return; const delta = +b.dataset.adj;
+  await fetch(scoreUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes: [{ player_id: pid, delta, reason: 'ręcznie w playgroundzie' }] }) });
+  loadScores({ [pid]: delta });
+});
+
+// ================= status Huba =================
+async function loadHealth() {
+  try {
+    health = await (await fetch('/health')).json();
+    const st = $('st'), cls = health.status === 'ok' ? 'ok' : health.status === 'starting' ? 'warn' : 'bad';
+    st.className = 'chip ' + cls;
+    st.querySelector('span').textContent = { ok: 'gotowy', starting: 'rozgrzewanie…', degraded: 'problem' }[health.status] || health.status;
+    const g = health.resources.gpu;
+    if (g) { $('r-vram').style.width = (100 * g.vram_used_mb / g.vram_total_mb) + '%'; $('r-vram-t').textContent = `${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB`; }
+    $('c-stt').textContent = '🎤 ' + (health.engines.stt.engine || '–').split(' + ')[0];
+    $('c-stt').title = health.engines.stt.engine || '';
+    $('c-llm').textContent = '🧠 ' + health.engines.llm.model.split('/').pop().split(':')[0].replace(/-uncensored.*/, '');
+    $('c-llm').title = health.engines.llm.model;
+    if (health.voices.length && !$('voice').options.length) { buildVoiceList(health); if (profile === 'wlasny') applyProfile('punkty'); }
+    $('talk').disabled = !health.engines.stt.ready;
+    renderStatus();
+    if (health.status === 'starting') setTimeout(loadHealth, 1500);
+  } catch (e) {
+    $('st').className = 'chip bad'; $('st').querySelector('span').textContent = 'offline'; setTimeout(loadHealth, 3000);
+  }
+}
+function renderStatus() {
+  const h = health, e = h.engines, out = [];
+  const eng = (ok, name, detail) => `<div class="mrow"><span class="dot ${ok ? 'ok' : 'bad'}"></span><div class="grow"><b>${name}</b><div class="hint">${detail}</div></div></div>`;
+  out.push('<div class="item">' +
+    eng(e.stt.ready, 'STT', `${esc(e.stt.engine)} · VAD: ${e.stt.vad ? 'tak' : 'nie'}${e.stt.fallback_uses ? ` · użycia zapasowego: ${e.stt.fallback_uses}` : ''}`) +
+    eng(e.tts.ready, 'TTS', `${esc(e.tts.engine)} ${e.tts.fallback ? '(zapas: ' + esc(e.tts.fallback) + ')' : '(bez zapasowego)'} · ${h.voices.length} głosów · ${(h.voice_presets || []).length} presetów`) +
+    eng(e.llm.ready && e.llm.warm, 'LLM', `${esc(e.llm.model)} · ctx ${e.llm.num_ctx} · think domyślnie: ${e.llm.think_default} · kolejka: ${e.llm.queue_waiting}`) + '</div>');
+  const loaded = (h.ollama.loaded || []).map(m => `${esc(m.name.split('/').pop())}: ${m.vram_gb} GB VRAM, ${m.on_gpu_percent}% na GPU`).join('<br>') || 'brak załadowanego modelu';
+  out.push(`<div class="item"><b>Ollama</b> <span class="hint">${esc(h.ollama.version || '')}</span><div class="hint" style="margin-top:3px">${loaded}</div></div>`);
+  if (h.ollama_env && !h.ollama_env.ok) out.push(`<div class="warnbox">⚠ Ollama bez <code>OLLAMA_FLASH_ATTENTION=1</code> / <code>OLLAMA_KV_CACHE_TYPE=q8_0</code>. Ustaw zmienne systemowe i zrestartuj Ollamę.</div>`);
+  if ((h.ollama.loaded || []).some(m => m.on_gpu_percent < 100)) out.push(`<div class="warnbox">⚠ Model nie mieści się w całości w VRAM i działa wolniej. Zamknij inne programy używające GPU.</div>`);
+  out.push('<div class="item"><b>Modele</b> <span class="hint">czytane na miejscu, bez kopiowania</span>' + Object.values(h.models).map(m =>
+    `<div class="mrow"><span class="dot ${m.ok ? 'ok' : 'bad'}"></span><div class="grow"><div>${esc(m.label)}</div><div class="hint">${esc(m.ok ? m.path : m.error)}</div></div></div>`).join('') + '</div>');
+  if (Object.keys(h.errors || {}).length) out.push(`<div class="warnbox">${Object.entries(h.errors).map(([k, v]) => `<b>${k}</b>: ${esc(v)}`).join('<br>')}</div>`);
+  out.push(`<div class="item"><dl class="kv"><dt>Tunel</dt><dd>${h.tunnel.enabled ? esc(h.tunnel.url || h.tunnel.error || 'uruchamianie…') : 'wyłączony'}</dd><dt>Działa od</dt><dd>${Math.round(h.uptime_s / 60)} min</dd></dl></div>`);
+  $('statusbox').innerHTML = out.join('');
+}
+loadHealth();
+setInterval(() => { if (health && health.status !== 'starting') loadHealth(); }, 10000);
+
+// ================= zakładki =================
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === t.dataset.pane));
+  if (t.dataset.pane === 'p-memory') loadMemory();
+  if (t.dataset.pane === 'p-scores') loadScores();
+});
+
+// ================= głosy =================
+let presetById = {}, pitchTouched = false, tempTouched = false;
+function buildVoiceList(h) {
+  const sel = $('voice');
+  const gl = g => g === 'female' ? '♀' : g === 'male' ? '♂' : '';
+  const groups = [
+    ['Postacie (presety)', (h.voice_presets || []).filter(p => p.ok).map(p => [p.id, `${p.id} ${gl(p.gender)} ${p.age || ''}`])],
+    ['Damskie', h.voices.filter(v => v.engine === 'supertonic' && v.gender === 'female').map(v => [v.id, v.id + ' ♀'])],
+    ['Męskie', h.voices.filter(v => v.engine === 'supertonic' && v.gender === 'male').map(v => [v.id, v.id + ' ♂'])],
+    ['Piper (zapasowe)', h.voices.filter(v => v.engine === 'piper').map(v => [v.id, `${v.id.replace('piper:', '')} ${gl(v.gender)}`])],
+  ];
+  for (const [label, items] of groups) {
+    if (!items.length) continue;
+    const g = document.createElement('optgroup'); g.label = label;
+    for (const [id, text] of items) g.appendChild(new Option(text, id));
+    sel.appendChild(g);
+  }
+  presetById = Object.fromEntries((h.voice_presets || []).map(p => [p.id, p]));
+  sel.value = h.engines.tts.default_voice || h.voices[0].id;
+  onVoiceChange();
+}
+function voiceId() { return $('voicecustom').value.trim() || $('voice').value || null; }
+function pitchValue() { return pitchTouched ? parseFloat($('pitch').value) : null; }
+function onVoiceChange() {
+  const p = presetById[$('voice').value];
+  $('voiceinfo').textContent = p ? `${p.description ? p.description + ' · ' : ''}bazowy ${p.voice} · wysokość ${p.pitch ?? 1} · tempo ${p.speed ?? 'dom.'}` : '';
+  pitchTouched = false; $('pitch').value = p?.pitch ?? 1; $('pitchval').textContent = 'z presetu' + (p?.pitch ? ` (${p.pitch})` : '');
+  $('speed').placeholder = p?.speed ? `z presetu (${p.speed})` : 'domyślne';
+}
+$('voice').onchange = onVoiceChange;
+$('pitch').oninput = () => { pitchTouched = true; $('pitchval').textContent = parseFloat($('pitch').value).toFixed(2); };
+$('pitchreset').onclick = onVoiceChange;
+$('temp').oninput = () => { tempTouched = true; $('tempval').textContent = parseFloat($('temp').value).toFixed(2); };
+$('preview').onclick = async () => {
+  audioCtx().resume(); stopAudio();
+  const btn = $('preview'); btn.disabled = true; btn.textContent = '…';
+  try {
+    const r = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      text: 'Dzień dobry! Tak właśnie brzmi mój głos. No to słucham, co tam masz do powiedzenia?', voice_id: voiceId(), pitch: pitchValue(),
+      speed: parseFloat($('speed').value) || null, steps: parseInt($('steps').value) || null, audio_format: 'wav' }) });
+    if (!r.ok) { sysMsg('Głos: ' + ((await r.json()).detail || r.status), true); return; }
+    log({ preview: voiceId(), tts_ms: +r.headers.get('X-TTS-ms') });
+    await playChunk(await r.arrayBuffer());
+  } finally { btn.disabled = false; btn.textContent = '▶'; }
+};
+
+// ================= konfiguracja tury =================
+function judgeCfg(scope) {
+  return {
+    rules: $('j-rules').value, players: players.map(p => p.id), scope,
+    think: $('j-think').checked, think_budget_ms: Math.round((parseFloat($('j-budget').value) || 0) * 1000),
+    min_delta: parseInt($('j-min').value) || -3, max_delta: parseInt($('j-max').value) || 3, stream_thinking: $('showthink').checked,
+  };
+}
+function turnConfig(extra = {}) {
+  const c = {
+    type: 'start', game_id: $('game').value, session_id: $('session').value, npc_id: $('npc').value || null,
+    turn_id: $('turn').value || null, system_prompt: $('sys').value, memory_mode: $('mode').value,
+    world_context: $('world').value || null, voice_id: voiceId(), pitch: pitchValue(), audio_format: $('fmt').value,
+    speed: parseFloat($('speed').value) || null, tts_steps: parseInt($('steps').value) || null,
+    stream_tokens: !$('json').checked, stream_thinking: $('showthink').checked, ...extra,
+  };
+  if ($('think').value) c.think = $('think').value === 'true';
+  if (tempTouched) c.options = { temperature: parseFloat($('temp').value) };
+  if ($('json').checked) { try { c.json_schema = JSON.parse($('schema').value); } catch { sysMsg('Niepoprawny JSON Schema', true); throw 0; } }
+  if (forbiddenWords().length) c.pause_after_transcript = true;
+  if (activePlayer) { c.player_id = activePlayer; c.player_name = playerName(activePlayer); }
+  if ($('j-npcsees').checked) c.show_scores_to_npc = true;
+  const sf = stateFields(); if (sf.length && $('json').checked) c.state_fields = sf;
+  if ($('j-on').checked && $('j-when').value === 'turn' && players.length) c.judge = judgeCfg('turn');
+  return c;
+}
+const stateFields = () => $('statefields').value.split(',').map(w => w.trim()).filter(Boolean);
+// pasek emocji: liczby 0-10 jako miernik ze zmianą względem poprzedniej tury
+function moodHtml(k, v, prev) {
+  if (typeof v === 'boolean') return `<span class="tag state">${v ? '✅' : '❌'} ${esc(k)}</span>`;
+  if (typeof v !== 'number') return `<span class="tag state">${esc(k)}: ${esc(v)}</span>`;
+  const max = v > 10 ? 100 : 10, pct = Math.max(0, Math.min(1, v / max));
+  const col = `hsl(${120 - pct * 120}, 75%, 55%)`;
+  const d = typeof prev === 'number' ? v - prev : 0;
+  const icon = /zlo|wkurz|gniew|anger|irit/i.test(k) ? (pct > .7 ? '🤬' : pct > .4 ? '😠' : '🙂') : '📊';
+  return `<span class="mood" title="${esc(k)}">${icon} ${esc(k)} <span class="mbar"><b style="width:${pct * 100}%;background:${col}"></b></span>${v}/${max}${d ? ` <span class="d ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'}${Math.abs(d)}</span>` : ''}</span>`;
+}
+const forbiddenWords = () => $('forbidden').value.split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
+
+// ================= audio =================
+let actx = null, playHead = 0, sources = [];
+function audioCtx() { if (!actx) actx = new AudioContext(); return actx; }
+async function playChunk(buf) {
+  const ctx = audioCtx(), audio = await ctx.decodeAudioData(buf);
+  const src = ctx.createBufferSource(); src.buffer = audio; src.connect(ctx.destination);
+  playHead = Math.max(playHead, ctx.currentTime + 0.02); src.start(playHead); playHead += audio.duration; sources.push(src);
+}
+function stopAudio() { sources.forEach(s => { try { s.stop(); } catch {} }); sources = []; playHead = 0; }
+
+// ================= czat =================
+let cur = null, turnNo = 0;
+const timesRows = [];
+function clearEmpty() { const e = $('empty'); if (e) e.remove(); }
+function scrollEnd(el) { el.scrollIntoView({ block: 'end', behavior: 'smooth' }); }
+function addMsg(kind, who, text, avatar) {
+  clearEmpty();
+  const d = document.createElement('div');
+  d.className = 'msg ' + kind;
+  d.innerHTML = `<div class="av">${avatar}</div><div class="bubble"><div class="who">${who}</div><div class="text"></div><div class="tags"></div><div class="timing"></div><div class="extras"></div></div>`;
+  d.querySelector('.text').textContent = text;
+  d.onclick = e => { if (!e.target.closest('summary, pre')) d.classList.toggle('showmeta'); };
+  $('chat').appendChild(d); scrollEnd(d);
+  return d;
+}
+function sysMsg(t, bad) { clearEmpty(); const d = document.createElement('div'); d.className = 'sys' + (bad ? ' bad' : ''); d.textContent = t; $('chat').appendChild(d); scrollEnd(d); }
+function meLabel() { return activePlayer ? `${esc(playerName(activePlayer))}` : 'Gracz'; }
+function newTurn(userText) {
+  resetMetrics();
+  turnNo++;
+  cur = { n: turnNo, me: null, npc: null, text: '', think: '', t: {}, player: activePlayer, verdict: null, judging: false };
+  if (userText !== undefined) cur.me = addMsg('me', meLabel(), userText, '🧑');
+}
+function ensureNpc() {
+  if (!cur.npc) {
+    const npc = $('npc').value || 'NPC', v = voiceId() || '';
+    cur.npc = addMsg('npc', esc(npc) + (v && v !== npc ? ` · <span title="głos">${esc(v)}</span>` : ''), '', '🎭');
+    cur.npc.querySelector('.text').classList.add('typing');
+  }
+  return cur.npc;
+}
+function setNpcText(t, done) { const el = ensureNpc().querySelector('.text'); el.textContent = t; el.classList.toggle('typing', !done); }
+function addTiming(msgEl, tags) { msgEl.querySelector('.timing').insertAdjacentHTML('beforeend', tags.join('')); msgEl.classList.add('hastiming'); }
+function addTags(msgEl, html) { msgEl.querySelector('.tags').insertAdjacentHTML('beforeend', html); }
+const tag = (label, ms, good, mid) => ms == null ? '' : `<span class="tag ${ms <= good ? 'ok' : ms <= mid ? 'warn' : 'bad'}">${label} ${ms} ms</span>`;
+
+function resetMetrics() { for (const id of ['m-stt', 'm-ftok', 'm-tts', 'm-total', 'm-judge']) setMetric(id, null); }
+function setMetric(id, ms, good = 400, mid = 1000) {
+  const el = $(id); el.querySelector('.v').innerHTML = ms == null ? '–' : ms >= 10000 ? `${(ms / 1000).toFixed(1)}<small> s</small>` : `${ms}<small> ms</small>`;
+  el.className = 'metric' + (ms == null ? '' : ms <= good ? ' good' : ms <= mid ? ' mid' : ' slow');
+}
+function log(o) { const l = $('log'); l.textContent += JSON.stringify(o).slice(0, 600) + '\n'; l.scrollTop = 1e9; }
+$('clearlog').onclick = () => $('log').textContent = '';
+
+// werdykt sędziego: karta "NPC ocenia..." -> wynik
+function showJudging(title) {
+  clearEmpty();
+  const d = document.createElement('div'); d.className = 'verdict wait';
+  d.innerHTML = `<div class="vh">⚖️ ${esc(title)} <span class="t"></span></div><div class="vbody"><span class="dots"><span></span><span></span><span></span></span> ocenia…</div><div class="vthink"></div>`;
+  $('chat').appendChild(d); scrollEnd(d);
+  const t0 = performance.now();
+  d._timer = setInterval(() => d.querySelector('.t').textContent = ((performance.now() - t0) / 1000).toFixed(1) + ' s', 100);
+  return d;
+}
+function showVerdict(d, ev) {
+  clearInterval(d._timer);
+  d.classList.remove('wait');
+  const ch = ev.changes || [];
+  d.querySelector('.vbody').innerHTML = (ch.length ? `<div class="vchanges">${ch.map(c => `<div class="vchange"><span class="score ${c.delta > 0 ? 'plus' : 'minus'}">${c.delta > 0 ? '+' : ''}${c.delta}</span><span class="who2">${esc(playerName(c.player_id))}</span><span class="why">${esc(c.reason || '')}</span></div>`).join('')}</div>`
+    : '<div class="hint" style="padding-top:6px">Bez zmian punktów.</div>') + (ev.comment ? `<div class="vcomment">„${esc(ev.comment)}”</div>` : '');
+  d.querySelector('.t').textContent = `${(ev.judge_ms / 1000).toFixed(1)} s${ev.think_cut ? ' · limit myślenia' : ''}`;
+  const extra = Object.fromEntries(Object.entries(ev.json_data || {}).filter(([k]) => !['changes', 'comment'].includes(k)));
+  const ex = d.querySelector('.vthink');
+  if (Object.keys(extra).length) ex.insertAdjacentHTML('beforeend', `<div class="tags">${Object.entries(extra).map(([k, v]) => `<span class="tag state">${esc(k)}: ${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</span>`).join('')}</div>`);
+  if (ev.thinking) ex.insertAdjacentHTML('beforeend', `<details class="extra"><summary>💭 myśli sędziego</summary><pre>${esc(ev.thinking)}</pre></details>`);
+  setMetric('m-judge', ev.judge_ms, 4000, 9000);
+  // punkty przy wypowiedzi gracza
+  if (cur && cur.me && cur.verdict === d) for (const c of ch) if (c.player_id === cur.player) addTags(cur.me, `<span class="score ${c.delta > 0 ? 'plus' : 'minus'}">${c.delta > 0 ? '+' : ''}${c.delta} pkt</span>`);
+  loadScores(Object.fromEntries(ch.map(c => [c.player_id, c.delta])));
+  scrollEnd(d);
+}
+
+function handleEvent(ev, ws) {
+  if (!['llm_token', 'llm_thinking', 'judge_thinking'].includes(ev.event)) log(ev);
+  if (!cur) newTurn();
+  switch (ev.event) {
+    case 'transcript': {
+      cur.t.stt = ev.stt_ms; setMetric('m-stt', ev.stt_ms, 400, 700);
+      cur.me = addMsg('me', meLabel() + ' · 🎤 mowa', ev.text, '🧑');
+      addTiming(cur.me, [tag('STT', ev.stt_ms, 400, 700), `<span class="tag">${ev.audio_s} s nagrania</span>`]);
+      const bad = forbiddenWords().find(w => ev.text.toLowerCase().includes(w));
+      if (bad) cur.forbidden = bad;
+      break;
+    }
+    case 'awaiting_decision':
+      if (cur.forbidden) { ws.send('{"type":"abort"}'); sysMsg(`🚫 Zakazane słowo „${cur.forbidden}” — tura przerwana przed LLM`, true); }
+      else ws.send('{"type":"continue"}');
+      break;
+    case 'llm_thinking':
+      cur.think += ev.text; {
+        const ex = ensureNpc().querySelector('.extras');
+        let d = ex.querySelector('.think');
+        if (!d) { ex.insertAdjacentHTML('beforeend', '<details class="extra think"><summary>💭 myśli modelu</summary><pre></pre></details>'); d = ex.querySelector('.think'); }
+        d.querySelector('pre').textContent = cur.think;
+      } break;
+    case 'llm_token': cur.text += ev.text; setNpcText(cur.text, false); break;
+    case 'audio': if (ev.seq === 0) { cur.t.first = ev.at_ms; setMetric('m-tts', ev.at_ms, 1000, 1600); } break;
+    case 'llm_result': {
+      cur.t.ftok = ev.first_token_ms; cur.t.llm = ev.llm_ms;
+      setMetric('m-ftok', ev.first_token_ms, 300, 700);
+      setNpcText(ev.text || (ev.json_data ? '' : cur.text), true);
+      const npc = ensureNpc();
+      addTiming(npc, [tag('1. token', ev.first_token_ms, 300, 700), tag('LLM', ev.llm_ms, 1000, 2500), ev.tokens_per_s ? `<span class="tag">${ev.tokens_per_s} tok/s</span>` : '',
+        ev.output_tokens ? `<span class="tag">${ev.output_tokens} tok.</span>` : '']);
+      if (ev.json_data) {
+        const j = ev.json_data;
+        // stan gry (np. przekonany, emocja) widoczny zawsze; reszta po rozwinięciu
+        const prev = ev.npc_state_prev || {};
+        addTags(npc, Object.entries(j).filter(([k]) => k !== ev.speech_field && k !== 'notatka_do_kroniki')
+          .map(([k, v]) => moodHtml(k, typeof v === 'object' && v !== null ? JSON.stringify(v) : v, prev[k])).join(''));
+        npc.querySelector('.extras').insertAdjacentHTML('beforeend', `<details class="extra"><summary>{ } JSON</summary><pre>${esc(JSON.stringify(j, null, 2))}</pre></details>`);
+        if (j.notatka_do_kroniki) npc.querySelector('.extras').insertAdjacentHTML('beforeend', `<div class="hint" style="margin-top:6px">📜 do Kroniki: ${esc(j.notatka_do_kroniki)}</div>`);
+      }
+      if (ev.warning) addTags(npc, `<span class="tag bad">${esc(ev.warning)}</span>`);
+      break;
+    }
+    case 'tts_done':
+      cur.t.first = ev.first_audio_ms; cur.t.total = ev.total_ms;
+      setMetric('m-tts', ev.first_audio_ms, 1000, 1600); setMetric('m-total', ev.total_ms, 2500, 5000);
+      addTiming(ensureNpc(), [tag('1. dźwięk', ev.first_audio_ms, 1000, 1600), tag('tura', ev.total_ms, 2500, 5000), `<span class="tag">${ev.chunks} fragm. · ${ev.format}</span>`]);
+      if (!cur.judgeExpected) finishTurn();
+      break;
+    case 'judging':
+      cur.judging = true;
+      cur.verdict = showJudging(ev.scope === 'turn' ? 'Sędzia' : 'Werdykt za cały dialog');
+      talkLabel('⚖️ Sędzia ocenia…', 'chwila napięcia', 'busy');
+      break;
+    case 'judge_thinking': break;
+    case 'score_update':
+      if (cur.verdict) showVerdict(cur.verdict, ev);
+      cur.t.judge = ev.judge_ms;
+      finishTurn();
+      break;
+    case 'aborted': if (!cur.forbidden) sysMsg('⏹ Tura przerwana'); if (cur.verdict) { clearInterval(cur.verdict._timer); cur.verdict.remove(); } setTalkBusy(false); break;
+    case 'error':
+      sysMsg('⚠ ' + ev.message, true);
+      if (cur.npc) setNpcText(cur.text || cur.npc.querySelector('.text').textContent || '—', true);
+      if (cur.verdict && cur.verdict.classList.contains('wait')) { clearInterval(cur.verdict._timer); cur.verdict.remove(); }
+      setTalkBusy(false); break;
+  }
+}
+function finishTurn() {
+  if (cur.done) return; cur.done = true;
+  if (cur.t.first != null || cur.t.judge != null) pushTimes();
+  if (cur.player && players.length > 1 && cur.judgeExpected) nextPlayer();  // tura przechodzi na następnego gracza
+  setTalkBusy(false); setTimeout(() => { loadMemory(); loadScores(); }, 600);
+}
+function pushTimes() {
+  timesRows.unshift({ n: cur.n, ...cur.t });
+  const f = v => v == null ? '–' : v;
+  $('times').innerHTML = timesRows.slice(0, 30).map(r => `<tr><td>${r.n}</td><td>${f(r.stt)}</td><td>${f(r.ftok)}</td><td>${f(r.llm)}</td><td>${f(r.first)}</td><td>${f(r.total)}</td><td>${f(r.judge)}</td></tr>`).join('');
+  const med = k => { const xs = timesRows.map(r => r[k]).filter(v => v != null).sort((a, b) => a - b); return xs.length ? xs[Math.floor(xs.length / 2)] : '–'; };
+  $('timesavg').innerHTML = `<tr><th>mediana</th><th>${med('stt')}</th><th>${med('ftok')}</th><th>${med('llm')}</th><th>${med('first')}</th><th>${med('total')}</th><th>${med('judge')}</th></tr>`;
+}
+
+// ================= WebSocket =================
+function openWs(path) {
+  return new Promise((res, rej) => {
+    const ws = new WebSocket(wsBase + path); ws.binaryType = 'arraybuffer';
+    ws.onmessage = e => { if (typeof e.data === 'string') handleEvent(JSON.parse(e.data), ws); else playChunk(e.data); };
+    ws.onopen = () => res(ws); ws.onerror = rej;
+    ws.onclose = () => setTalkBusy(false);
+  });
+}
+let textWs = null, voiceWs = null;
+async function getTextWs() { if (!textWs || textWs.readyState > 1) textWs = await openWs('/ws/text-turn'); return textWs; }
+async function getVoiceWs() { if (!voiceWs || voiceWs.readyState > 1) voiceWs = await openWs('/ws/voice-turn'); return voiceWs; }
+
+async function sendText() {
+  const t = $('text').value.trim(); if (!t) return;
+  audioCtx().resume(); stopAudio();
+  let cfg; try { cfg = turnConfig({ user_text: t }); } catch { return; }
+  delete cfg.pause_after_transcript;
+  const bad = forbiddenWords().find(w => t.toLowerCase().includes(w));
+  newTurn(t); cur.judgeExpected = !!cfg.judge; $('text').value = '';
+  if (bad) { sysMsg(`🚫 Zakazane słowo „${bad}” — tura przerwana przed LLM`, true); return; }
+  setTalkBusy(true);
+  (await getTextWs()).send(JSON.stringify(cfg));
+}
+$('send').onclick = sendText;
+$('text').onkeydown = e => { if (e.key === 'Enter') sendText(); if (e.key === 'Tab' && players.length > 1) { e.preventDefault(); nextPlayer(); } };
+$('abort').onclick = () => { stopAudio(); for (const w of [textWs, voiceWs]) if (w && w.readyState === 1) w.send('{"type":"abort"}'); };
+
+// ocena całego dialogu (koniec rozmowy)
+$('judgenow').onclick = async () => {
+  if (!players.length) { sysMsg('Najpierw wpisz graczy w panelu „Sędzia i gracze”', true); return; }
+  newTurn(); cur.judgeExpected = true; setTalkBusy(true);
+  const npcPriv = $('mode').value === 'npc_private';
+  (await getTextWs()).send(JSON.stringify({ type: 'judge', ...judgeCfg('dialog'), game_id: $('game').value, session_id: $('session').value,
+    memory_mode: $('mode').value, turn_id: npcPriv ? null : $('turn').value, npc_id: $('npc').value || null }));
+};
+
+// plik audio jako wypowiedź gracza
+$('file').onchange = async () => {
+  const f = $('file').files[0]; if (!f) return; $('file').value = '';
+  audioCtx().resume(); stopAudio();
+  let cfg; try { cfg = turnConfig(); } catch { return; }
+  newTurn(); cur.judgeExpected = !!cfg.judge; setTalkBusy(true);
+  const ws = await getVoiceWs(); ws.send(JSON.stringify(cfg));
+  ws.send(await f.arrayBuffer()); ws.send('{"type":"end"}');
+  sysMsg(`📁 ${f.name}`);
+};
+
+// ================= mikrofon =================
+// Stany: idle -> starting (zgoda / WS) -> recording -> stopping -> idle. Puszczenie w trakcie "starting" anuluje start.
+let micStream = null, rec = null, recState = 'idle', pressed = false, meterRaf = 0, stopMeter = null;
+function talkLabel(t, sub, mode) {
+  $('talklabel').textContent = t; $('talksub').textContent = sub || '';
+  $('talk').classList.toggle('rec', mode === 'rec'); $('talk').classList.toggle('busy', mode === 'busy');
+}
+function setTalkBusy(b) {
+  if (recState !== 'idle') return;
+  const who = activePlayer ? ` — mówi ${playerName(activePlayer)}` : '';
+  talkLabel(b ? '⏳ Postać odpowiada…' : '🎤 Trzymaj i mów' + who, b ? 'możesz przerwać przyciskiem obok' : 'albo przytrzymaj spację', b ? 'busy' : '');
+}
+async function ensureMic() {
+  if (micStream && micStream.getAudioTracks().some(t => t.readyState === 'live')) return micStream;
+  micStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  return micStream;
+}
+function startMeter(stream) {
+  const ctx = audioCtx(), an = ctx.createAnalyser(); an.fftSize = 512;
+  const src = ctx.createMediaStreamSource(stream); src.connect(an);
+  const buf = new Float32Array(an.fftSize);
+  const tick = () => { an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v;
+    $('level').style.width = Math.min(100, Math.sqrt(s / buf.length) * 400) + '%'; meterRaf = requestAnimationFrame(tick); };
+  tick();
+  return () => { cancelAnimationFrame(meterRaf); src.disconnect(); $('level').style.width = '0'; };
+}
+async function startRec() {
+  if (recState !== 'idle' || $('talk').disabled) return;
+  pressed = true; recState = 'starting';
+  audioCtx().resume(); stopAudio();
+  let ws, cfg;
+  try { cfg = turnConfig(); } catch { recState = 'idle'; return; }
+  try {
+    const firstTime = !micStream;
+    await ensureMic();
+    if (firstTime && !pressed) { recState = 'idle'; talkLabel('✅ Mikrofon gotowy', 'przytrzymaj ponownie i mów'); return; }
+    ws = await getVoiceWs();
+  } catch (e) { recState = 'idle'; setTalkBusy(false); sysMsg('Mikrofon: ' + e, true); return; }
+  if (!pressed) { recState = 'idle'; setTalkBusy(false); return; }
+  newTurn(); cur.judgeExpected = !!cfg.judge;
+  ws.send(JSON.stringify(cfg));
+  const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
+  const r = new MediaRecorder(micStream, mime ? { mimeType: mime } : {});
+  let chain = Promise.resolve();
+  r.ondataavailable = e => { if (e.data.size) chain = chain.then(() => e.data.arrayBuffer()).then(b => { if (ws.readyState === 1) ws.send(b); }); };
+  r.onstop = () => { chain.then(() => { if (ws.readyState === 1) ws.send('{"type":"end"}'); recState = 'idle'; setTalkBusy(true); }); };
+  r.start(200); rec = r; recState = 'recording';
+  stopMeter = startMeter(micStream);
+  talkLabel('🔴 Słucham…', 'puść, aby wysłać', 'rec');
+}
+function stopRec() {
+  pressed = false;
+  if (recState !== 'recording') return;
+  recState = 'stopping'; if (stopMeter) stopMeter();
+  rec.stop(); talkLabel('⏳ Przetwarzam…', '', 'busy');
+}
+$('talk').addEventListener('pointerdown', e => { $('talk').setPointerCapture(e.pointerId); startRec(); });
+$('talk').addEventListener('pointerup', stopRec);
+$('talk').addEventListener('pointercancel', stopRec);
+const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+document.addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat && !typing()) { e.preventDefault(); startRec(); } });
+document.addEventListener('keyup', e => { if (e.code === 'Space' && !typing()) { e.preventDefault(); stopRec(); } });
+
+// ================= pamięć =================
+const memUrl = () => `/api/memory/${encodeURIComponent($('game').value)}/${encodeURIComponent($('session').value)}`;
+async function loadMemory() {
+  try {
+    const d = await (await fetch(memUrl())).json();
+    $('memraw').textContent = JSON.stringify(d, null, 2);
+    moods = d.moods || {}; renderBoard();
+    $('chronicle').innerHTML = d.chronicle.length ? d.chronicle.slice().reverse().map(c =>
+      `<div class="item">${esc(c.text)}<div class="src">${c.source === 'llm' ? '🤖 z odpowiedzi NPC' : '🎲 z gry'}${c.npc_id ? ' · ' + esc(c.npc_id) : ''}${c.turn_id ? ' · ' + esc(c.turn_id) : ''}</div></div>`).join('')
+      : '<div class="hint">Kronika jest pusta. Wpisy dodaje pole <code>notatka_do_kroniki</code> w trybie JSON albo przycisk niżej.</div>';
+    const npc = $('npc').value, n = d.npcs[npc];
+    $('npcname').textContent = npc ? '· ' + npc : '';
+    if (document.activeElement !== $('npcsum')) $('npcsum').value = n?.summary || '';
+    const hist = n?.history || [];
+    $('npchist').textContent = npc ? `${hist.filter(m => !m.summarized).length / 2 | 0} wymian w pamięci · ${hist.filter(m => m.summarized).length / 2 | 0} streszczonych` : '';
+  } catch {}
+}
+$('refmem').onclick = loadMemory;
+$('chronadd').onclick = async () => {
+  const t = $('chronin').value.trim(); if (!t) return;
+  await fetch(memUrl() + '/chronicle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t }) });
+  $('chronin').value = ''; loadMemory();
+};
+$('chronin').onkeydown = e => { if (e.key === 'Enter') $('chronadd').click(); };
+$('npcsave').onclick = async () => {
+  const npc = $('npc').value; if (!npc) return;
+  await fetch(`${memUrl()}/npc/${encodeURIComponent(npc)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ summary: $('npcsum').value, world_context: $('world').value || null }) });
+  loadMemory(); sysMsg('💾 Zapisano pamięć NPC');
+};
+$('resetmem').onclick = async () => {
+  if (!confirm(`Wyczyścić pamięć i punkty sesji ${$('game').value}/${$('session').value}?`)) return;
+  const d = await (await fetch(memUrl(), { method: 'DELETE' })).json(); log(d);
+  await syncPlayers(); loadMemory(); sysMsg('🗑 Pamięć i punkty sesji wyczyszczone');
+};
+$('newturn').onclick = () => { const m = /^(.*?)(\d+)$/.exec($('turn').value); $('turn').value = m ? m[1] + (parseInt(m[2]) + 1) : 't1'; sysMsg(`Nowa rozmowa: ${$('turn').value}`); };
+['game', 'session'].forEach(id => $(id).addEventListener('change', () => { syncPlayers(); loadMemory(); }));
+$('npc').addEventListener('change', loadMemory);
+refreshUi(); loadMemory(); loadScores();
+</script>
+</body>
+</html>

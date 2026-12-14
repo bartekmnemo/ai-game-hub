@@ -1,0 +1,106 @@
+# ai-game-hub - konfiguracja (uniwersalna, w repozytorium)
+# Ścieżki modeli zostaw puste (null): Hub sam je wykryje i będzie czytał
+# wagi tam, gdzie leżą (bez kopiowania). Wpisz ścieżkę tylko, by wymusić inne miejsce.
+#
+# Ustawienia tylko dla Twojego komputera (ścieżki, rdzenie CPU, inny model) wpisz do
+# config.local.yaml obok tego pliku - nadpisuje on config.yaml i nie trafia do repozytorium.
+# Przykład: config.local.example.yaml
+
+server:
+  host: 127.0.0.1          # 0.0.0.0 tylko jeśli gry łączą się z innych urządzeń w LAN
+  port: 8000
+  log_level: info
+
+security:
+  api_key: null            # ustaw, aby wymagać X-API-Key od połączeń spoza 127.0.0.1 (tunel/LAN)
+  require_key_for_localhost: false
+  cors_origins:
+    - http://localhost
+    - http://127.0.0.1
+  cors_origin_regex: "^https?://(localhost|127\\.0\\.0\\.1)(:\\d+)?$|^https://([a-z0-9-]+\\.)*pages\\.dev$"
+  admin:
+    enabled: false         # POST /admin/shutdown
+    admin_key: null        # wymagany nagłówek X-Admin-Key, gdy enabled: true
+
+models:
+  parakeet_dir: null       # folder z encoder-model.int8.onnx (snapshot HF)
+  silero_vad_dir: null     # folder z silero_vad.onnx
+  supertonic_dir: null     # folder modelu Supertonic 3 (onnx/, voice_styles/)
+  piper_dir: null          # folder z pl_PL-*.onnx
+  whisper_dir: null        # folder z model.bin (faster-whisper, np. large-v3 / large-v3-turbo)
+  extra_search_roots: []   # dodatkowe foldery do przeszukania
+
+stt:
+  engine: whisper          # whisper (faster-whisper) | parakeet (CPU, 0 MB VRAM)
+  fallback: parakeet       # zapasowy silnik, ładowany dopiero przy awarii głównego (null = brak)
+  whisper_device: auto     # auto (GPU, gdy jest; inaczej CPU) | cpu | cuda; GPU zajmuje ~1.5 GB VRAM
+  whisper_compute_type: null  # null = int8_float16 (cuda) / int8 (cpu)
+  whisper_language: pl
+  threads: 8
+  # Przypięcie wątków do rdzeni wydajnościowych (P-core) w CPU Intel z rdzeniami P+E.
+  # Np. i5-14600K: "3;5;7;9;11" (przyspiesza STT/TTS o ~25%). Ustaw w config.local.yaml.
+  cpu_affinity: null
+  use_vad: true
+  min_speech_ms: 250       # krótsze nagranie = "pusta cisza"
+
+tts:
+  engine: supertonic       # supertonic | piper
+  fallback: piper
+  default_voice: M1
+  lang: pl
+  steps: 5                 # mniej kroków = szybciej, więcej = lepsza jakość
+  speed: 1.05
+  threads: 8
+  cpu_affinity: null      # patrz stt.cpu_affinity
+  default_format: wav      # wav | ogg | mp3
+  # Presety postaci: gra podaje "voice_id": "babcia" zamiast "F3".
+  #  voice: F1..F5 / M1..M5, mieszanka "F2:0.7+F4:0.3" albo "piper:gosia"
+  #  pitch: <1 niższy (starszy, grubszy), >1 wyższy (młodszy); zakres 0.7-1.4
+  #  speed: tempo mowy (starsi wolniej, dzieci/nerwowi szybciej)
+  # Wartości startowe - dostrój je na słuch w /playground (przycisk "Odsłuchaj").
+  presets:
+    dziewczynka:   {voice: F1,              pitch: 1.22, speed: 1.08, gender: female, age: dziecko}
+    chlopiec:      {voice: "M1:0.4+F1:0.6", pitch: 1.18, speed: 1.08, gender: male,   age: dziecko}
+    nastolatka:    {voice: F2,              pitch: 1.08, speed: 1.12, gender: female, age: nastolatek}
+    nastolatek:    {voice: M1,              pitch: 1.08, speed: 1.12, gender: male,   age: nastolatek}
+    mloda_kobieta: {voice: F2,                                       gender: female, age: 20-35}
+    mlody_mezczyzna: {voice: M1,                                     gender: male,   age: 20-35}
+    kobieta:       {voice: F3,              pitch: 0.98,             gender: female, age: 35-55}
+    mezczyzna:     {voice: M2,              pitch: 0.97,             gender: male,   age: 35-55}
+    babcia:        {voice: F4,              pitch: 0.9,  speed: 0.92, gender: female, age: 70+}
+    dziadek:       {voice: M3,              pitch: 0.86, speed: 0.9,  gender: male,   age: 70+}
+    grazyna:       {voice: "F3:0.6+F5:0.4", pitch: 0.95, speed: 1.12, gender: female, age: 50, description: zrzędliwa kontrolerka}
+    menel:         {voice: M4,              pitch: 0.82, speed: 0.95, gender: male,   age: 50, description: zachrypnięty bywalec ławki}
+    kanar:         {voice: M5,              pitch: 0.92, speed: 1.05, gender: male,   age: 40, description: służbowy, stanowczy}
+
+llm:
+  ollama_url: http://127.0.0.1:11434
+  model: baytout3/gemma4-12b-qat-uncensored-hauhaucs-balanced:q4_k_m
+  allow_runtime_model_switch: false
+  think: false             # domyślne myślenie; każde żądanie może to nadpisać (true/false/low/medium/high)
+  num_ctx: 16384
+  keep_alive: -1           # -1 = model zostaje w VRAM na stałe
+  warmup: true
+  temperature: 1.0
+  top_p: 0.95
+  top_k: 64
+  min_p: null
+  repeat_penalty: null
+  num_predict: 400
+  timeout_s: 120
+  # Flash Attention i KV cache q8_0 ustawia się po stronie serwera Ollama (zmienne
+  # środowiskowe OLLAMA_FLASH_ATTENTION=1, OLLAMA_KV_CACHE_TYPE=q8_0) - /health to pokazuje.
+
+memory:
+  db_path: data/hub.sqlite
+  chronicle_limit: 30      # ile ostatnich wpisów kroniki wstrzykiwać do promptu
+  npc_history_limit: 12    # ile ostatnich wymian z NPC pamiętać
+  turn_history_limit: 12
+  npc_auto_summary: true   # npc_private: starsze wymiany Gemma streszcza w tle do "summary" (NPC pamięta dłużej)
+  npc_summary_batch: 6     # streszczaj po uzbieraniu tylu wymian ponad npc_history_limit
+
+tunnel:
+  enabled: false           # albo flaga --tunnel
+  cloudflared_path: null   # null = szukaj w PATH
+  webhook_url: null        # opcjonalny Worker, który dostaje {"url": "..."}
+  webhook_secret: null

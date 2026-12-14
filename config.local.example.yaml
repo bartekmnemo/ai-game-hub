@@ -1,0 +1,19 @@
+# Skopiuj jako config.local.yaml i zmień pod swój komputer. Ten plik nadpisuje config.yaml.
+# Wpisz tylko to, co chcesz zmienić.
+
+# models:
+#   whisper_dir: 'D:\\Modele\\hf\\hub\\models--Systran--faster-whisper-large-v3\\snapshots\\<hash>'
+#   supertonic_dir: 'D:\\Modele\\supertonic3'
+#   extra_search_roots: ['D:\\Modele']
+
+# CPU Intel z rdzeniami P+E (np. i5-14600K): przypięcie wątków do rdzeni P
+# stt:
+#   cpu_affinity: "3;5;7;9;11"
+# tts:
+#   cpu_affinity: "3;5;7;9;11"
+
+# llm:
+#   model: gemma3:12b
+
+# security:
+#   api_key: 'twoj-dlugi-losowy-klucz'   # wymagany przy tunelu / LAN

@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+logs/
+build/
+dist/
+*.spec.bak
+requirements.lock.txt
+config.local.yaml
+PLAN.md
+*.sqlite
+*.sqlite-*
+HANDOFF.md
