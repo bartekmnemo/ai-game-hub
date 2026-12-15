@@ -55,7 +55,7 @@ tts:
   fallback: piper
   default_voice: M1
   lang: pl
-  steps: 5                 # mniej kroków = szybciej, więcej = lepsza jakość
+  steps: 4                 # mniej kroków = szybciej (~15% szybszy start audio), więcej = lepsza jakość
   speed: 1.05
   threads: 8
   cpu_affinity: null      # patrz stt.cpu_affinity
@@ -93,7 +93,7 @@ llm:
   top_k: 64
   min_p: null
   repeat_penalty: null
-  num_predict: 400
+  num_predict: 280
   timeout_s: 120
   # Flash Attention i KV cache q8_0 ustawia się po stronie serwera Ollama (zmienne
   # środowiskowe OLLAMA_FLASH_ATTENTION=1, OLLAMA_KV_CACHE_TYPE=q8_0) - /health to pokazuje.

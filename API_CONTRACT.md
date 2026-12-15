@@ -205,7 +205,7 @@ Gra bez punktów, np. wolny świat, po prostu nie wysyła `judge`. Flaga typu �
   "players": ["p1", "p2", "p3"],   // kogo wolno oceniać; null = gracze z tablicy
   "scope": "turn",                 // turn: ostatnia wymiana | dialog: cała rozmowa
   "context_messages": 10,          // scope=turn: sędzia widzi tyle wcześniejszych wiadomości (powtórki, nawiązania)
-  "think": true,                   // sędzia myśli (Gemma: true/false)
+  "think": "low",                  // sędzia myśli (false | "low" | true)
   "think_budget_ms": 5000,         // po tym czasie Hub ucina myślenie i prosi o werdykt; 0 = bez limitu
   "min_delta": -5, "max_delta": 5, // Hub przycina zmiany do tych granic
   "show_scores": true,             // sędzia widzi aktualną punktację (punktacja zależna)

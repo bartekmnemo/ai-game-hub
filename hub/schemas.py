@@ -18,7 +18,7 @@ class JudgeConfig(BaseModel):
     scope: Literal["turn", "dialog"] = Field("turn", description="turn: ostatnia wymiana, dialog: cała rozmowa (turn_id / npc_id)")
     context_messages: int = Field(10, ge=0, le=60, description="scope=turn: ile wcześniejszych wiadomości sędzia widzi jako kontekst "
                                                               "(powtórki, nawiązania); 0 = tylko ostatnia wymiana")
-    think: ThinkValue = True
+    think: ThinkValue = "low"
     think_budget_ms: Optional[int] = Field(5000, ge=0, description="Limit myślenia sędziego; po nim werdykt od razu (0/null = bez limitu)")
     min_delta: int = -5
     max_delta: int = 5

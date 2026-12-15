@@ -252,7 +252,12 @@ th { color: var(--faint); font-weight: 500; font-size: 11px; }
         <select id="j-when"><option value="turn">po każdej wypowiedzi</option><option value="dialog">na koniec dialogu (przycisk)</option></select>
         <label>Zasady punktacji (prompt sędziego)</label>
         <textarea id="j-rules" rows="5"></textarea>
-        <label class="toggle">Sędzia myśli <input type="checkbox" id="j-think" checked></label>
+        <label>Myślenie sędziego</label>
+        <select id="j-think">
+          <option value="false">wyłączone (~2 s)</option>
+          <option value="low" selected>krótkie: low (~3–4 s)</option>
+          <option value="true">pełne: true</option>
+        </select>
         <div class="grid2">
           <div><label>Limit myślenia (s)</label><input id="j-budget" type="number" min="0" max="60" step="1" value="5"></div>
           <div><label>Punkty min / max</label><div class="row"><input id="j-min" type="number" value="-3"><input id="j-max" type="number" value="3"></div></div>
@@ -266,7 +271,7 @@ th { color: var(--faint); font-weight: 500; font-size: 11px; }
       <summary>🧠 Model <span class="sub" id="modelsub">tekst</span></summary>
       <div class="body">
         <div class="grid2">
-          <div><label>Myślenie NPC</label><select id="think"><option value="">domyślne</option><option value="false">wyłączone</option><option value="true">włączone</option></select></div>
+          <div><label>Myślenie NPC</label><select id="think"><option value="">domyślne</option><option value="false">wyłączone</option><option value="low">krótkie (low)</option><option value="true">pełne (true)</option></select></div>
           <div><label>Format audio</label><select id="fmt"><option>wav</option><option>ogg</option><option>mp3</option></select></div>
         </div>
         <label>Temperatura: <b id="tempval">domyślna</b></label>
@@ -457,7 +462,7 @@ document.querySelectorAll('.prof').forEach(b => b.onclick = () => applyProfile(b
 
 function refreshUi() {
   $('schema').style.display = $('json').checked ? 'block' : 'none';
-  $('modelsub').textContent = ($('json').checked ? 'JSON' : 'tekst') + ($('think').value === 'true' ? ' · myśli' : '');
+  $('modelsub').textContent = ($('json').checked ? 'JSON' : 'tekst') + ($('think').value === 'true' || $('think').value === 'low' ? ' · myśli' : '');
   $('memsub').textContent = $('mode').selectedOptions[0].textContent;
   $('modehint').textContent = { session_chronicle: 'Wspólna Kronika zdarzeń + rozmowa per turn_id (nowa rozmowa = +1).',
     npc_private: 'Każdy NPC pamięta swoje rozmowy; starsze są streszczane w tle.', none: 'Każda wypowiedź bez kontekstu.' }[$('mode').value];
@@ -630,9 +635,11 @@ $('preview').onclick = async () => {
 
 // ================= konfiguracja tury =================
 function judgeCfg(scope) {
+  const jt = $('j-think').value;
   return {
     rules: $('j-rules').value, players: players.map(p => p.id), scope,
-    think: $('j-think').checked, think_budget_ms: Math.round((parseFloat($('j-budget').value) || 0) * 1000),
+    think: jt === 'true' ? true : (jt === 'false' ? false : jt),
+    think_budget_ms: Math.round((parseFloat($('j-budget').value) || 0) * 1000),
     min_delta: parseInt($('j-min').value) || -3, max_delta: parseInt($('j-max').value) || 3, stream_thinking: $('showthink').checked,
   };
 }
@@ -644,7 +651,7 @@ function turnConfig(extra = {}) {
     speed: parseFloat($('speed').value) || null, tts_steps: parseInt($('steps').value) || null,
     stream_tokens: !$('json').checked, stream_thinking: $('showthink').checked, ...extra,
   };
-  if ($('think').value) c.think = $('think').value === 'true';
+  if ($('think').value) { const tv = $('think').value; c.think = tv === 'true' ? true : (tv === 'false' ? false : tv); }
   if (tempTouched) c.options = { temperature: parseFloat($('temp').value) };
   if ($('json').checked) { try { c.json_schema = JSON.parse($('schema').value); } catch { sysMsg('Niepoprawny JSON Schema', true); throw 0; } }
   if (forbiddenWords().length) c.pause_after_transcript = true;
