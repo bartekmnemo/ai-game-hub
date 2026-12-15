@@ -17,3 +17,9 @@
 
 # security:
 #   api_key: 'twoj-dlugi-losowy-klucz'   # wymagany przy tunelu / LAN
+#   # Po uruchomieniu gry na Cloudflare Pages zawęź CORS do własnej domeny:
+#   # cors_origin_regex: '^https?://(localhost|127\.0\.0\.1)(:\d+)?$|^https://([a-z0-9-]+\.)?moja-gra\.pages\.dev$'
+#   admin:
+#     enabled: true
+#     admin_key: 'osobny-dlugi-klucz-do-zatrzymania-huba'
+

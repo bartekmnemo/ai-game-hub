@@ -1,0 +1,5 @@
+{
+  "name": "ai-game-hub",
+  "description": "Lokalny serwer AI dla gier (STT, LLM, pamięć SQLite/in-memory, TTS, sędzia punktowy) z interaktywnym Playgroundem.",
+  "requestFramePermissions": ["microphone"]
+}

@@ -14,9 +14,12 @@ server:
 security:
   api_key: null            # ustaw, aby wymagać X-API-Key od połączeń spoza 127.0.0.1 (tunel/LAN)
   require_key_for_localhost: false
+  restrict_docs_and_playground_externally: true  # blokuje /playground i /docs z zewnątrz bez api_key
+  redact_external_health: true                   # ukrywa ścieżki z dysku w /health dla ruchu z tunelu/LAN
   cors_origins:
     - http://localhost
     - http://127.0.0.1
+  # Po publikacji gry na Cloudflare Pages zawęź regex do własnej subdomeny, np. moja-gra\.pages\.dev
   cors_origin_regex: "^https?://(localhost|127\\.0\\.0\\.1)(:\\d+)?$|^https://([a-z0-9-]+\\.)*pages\\.dev$"
   admin:
     enabled: false         # POST /admin/shutdown

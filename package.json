@@ -1,0 +1,28 @@
+{
+  "name": "ai-game-hub",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Lokalny serwer AI dla gier (STT, LLM, pamięć, TTS, sędzia) i Playground.",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
+    "build": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "test": "tsx --test src/server-logic.test.ts",
+    "test:integration": "tsx --test src/integration.test.ts",
+    "test:all": "tsx --test src/server-logic.test.ts src/integration.test.ts"
+  },
+  "dependencies": {
+    "@types/express": "^5.0.6",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "express": "^5.3.0",
+    "js-yaml": "^5.6.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {}
+}

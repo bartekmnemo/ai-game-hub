@@ -1,29 +1,42 @@
 # ai-game-hub — kontrakt API (v1)
 
-To jest dokumentacja wejściowa dla projektów gier, które łączą się z Hubem.
+To jest dokumentacja wejściowa (specyfikacja techniczna) dla projektów gier, które łączą się z Hubem.
+Praktyczny poradnik krok po kroku z przykładami kodu i checklistą dla twórców gier znajdziesz w **[GAME_DEV_GUIDE.md](GAME_DEV_GUIDE.md)**.
+
 Hub to lokalny serwer AI: **STT** (polska mowa → tekst), **LLM** (Gemma 4 12B przez Ollamę), **pamięć** (SQLite) i **TTS** (tekst → głos).
 Nie zawiera żadnej logiki gier.
 
-- Adres lokalny: `http://127.0.0.1:8000` (gry PC / Sandbox 3D)
-- Przez internet: `https://<losowy>.trycloudflare.com` (Hub uruchomiony z `--tunnel`)
-- Interaktywna dokumentacja OpenAPI: `GET /docs`
+- Adres lokalny: `http://127.0.0.1:8000` (gry PC / Sandbox 3D; w trybie podglądu preview: port `3000`)
+- Przez internet: `https://<losowy>.trycloudflare.com` lub własna subdomena tunelu Cloudflare
+- Interaktywna dokumentacja API: `GET /docs`
 - Strona testowa: `GET /playground`
 
 ---
 
-## 0. Autoryzacja
+## 0. Autoryzacja, prywatność i limity
 
 | Skąd przychodzi żądanie | Wymagany klucz |
 |---|---|
 | `127.0.0.1` (ta sama maszyna) | nie, chyba że `security.require_key_for_localhost: true` |
-| tunel Cloudflare / LAN | `X-API-Key: <security.api_key>` |
+| tunel Cloudflare / LAN | `X-API-Key: <security.api_key>` (albo `?api_key=...` w URL) |
 
-Bez ustawionego `api_key` połączenia z zewnątrz dostają **403**.
-Ruch z tunelu rozpoznawany jest po nagłówkach `cf-connecting-ip` / `x-forwarded-for`.
+- Bez ustawionego `api_key` połączenia z zewnątrz dostają **403**.
+- Ruch z tunelu rozpoznawany jest po nagłówkach `cf-connecting-ip`, `cf-ray` lub `x-forwarded-for`.
+- Przeglądarka nie wyśle własnego nagłówka w WebSocket, więc dla WS (i opcjonalnie REST) działa `?api_key=...` w URL. Playground automatycznie przekazuje `?api_key=` z paska adresu do wszystkich żądań REST i WS.
+- **Ochrona `/playground` i `/docs` (`restrict_docs_and_playground_externally: true`):** gdy ustawiony jest `api_key`, strony `/`, `/playground` i `/docs` z zewnątrz wymagają klucza (`?api_key=...` albo nagłówek `X-API-Key`).
+- **Ochrona `/health` (`redact_external_health: true`):** z zewnątrz bez poprawnego klucza `/health` zwraca tylko minimalny status (`status`, `uptime_s`, gotowość silników, listę głosów i `redacted: true`), ukrywając ścieżki dyskowe, RAM/GPU i adres tunelu. Z localhosta lub z poprawnym kluczem zwraca pełne dane.
+- **CORS:** domyślnie przepuszcza `localhost`, `127.0.0.1` i `https://*.pages.dev`. W `config.local.yaml` zawęź regex wyłącznie do domeny swojej gry.
 
-Przeglądarka nie wyśle własnego nagłówka w WebSocket, więc dla WS (i opcjonalnie REST) działa też `?api_key=...` w URL.
+### Limity wejścia (ochrona pamięci i GPU)
 
-CORS domyślnie przepuszcza `localhost`, `127.0.0.1` i `https://*.pages.dev`.
+| Pole / Endpoint | Limit | Kod błędu po przekroczeniu |
+|---|---|---|
+| Audio w `POST /api/stt` i `WS /ws/voice-turn` | **25 MB** | `413` (REST) / `error: audio_too_large` (WS) |
+| `text` w `POST /api/tts` | **4 000 znaków** | `400` |
+| `user_text` w turze NPC (REST / WS) | **8 000 znaków** | `400` / `error: bad_request` |
+| `system_prompt` w turze NPC (REST / WS) | **16 000 znaków** | `400` / `error: bad_request` |
+| `text` w `POST /api/memory/.../chronicle` | **2 000 znaków** | `400` |
+| Równoległe tury na tym samym WS | Kolejka **FIFO** (kolejność gwarantowana; `abort` przerywa natychmiast) | – |
 
 ---
 

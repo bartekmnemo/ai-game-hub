@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ai-game-hub · Playground</title>
+<meta name="description" content="Lokalny serwer AI dla gier (STT, LLM, pamięć, TTS, sędzia punktowy) z interaktywnym Playgroundem.">
+<meta property="og:title" content="ai-game-hub">
+<meta property="og:description" content="Lokalny serwer AI dla gier (STT, LLM, pamięć, TTS, sędzia punktowy) z interaktywnym Playgroundem.">
 <style>
 :root {
   --bg: #0b0d12; --bg2: #10131a; --card: #151922; --card2: #1a1f2a; --line: #242a37; --line2: #2f3647;
@@ -395,6 +398,14 @@ th { color: var(--faint); font-weight: 500; font-size: 11px; }
 <script>
 const $ = id => document.getElementById(id);
 const wsBase = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+const apiKey = new URLSearchParams(location.search).get('api_key') || '';
+const _rawFetch = window.fetch.bind(window);
+window.fetch = (url, init = {}) => {
+  if (!apiKey) return _rawFetch(url, init);
+  const headers = new Headers(init.headers || {});
+  headers.set('X-API-Key', apiKey);
+  return _rawFetch(url, { ...init, headers });
+};
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let health = null;
 
@@ -819,7 +830,8 @@ function pushTimes() {
 // ================= WebSocket =================
 function openWs(path) {
   return new Promise((res, rej) => {
-    const ws = new WebSocket(wsBase + path); ws.binaryType = 'arraybuffer';
+    const suffix = apiKey ? (path.includes('?') ? '&' : '?') + 'api_key=' + encodeURIComponent(apiKey) : '';
+    const ws = new WebSocket(wsBase + path + suffix); ws.binaryType = 'arraybuffer';
     ws.onmessage = e => { if (typeof e.data === 'string') handleEvent(JSON.parse(e.data), ws); else playChunk(e.data); };
     ws.onopen = () => res(ws); ws.onerror = rej;
     ws.onclose = () => setTalkBusy(false);

@@ -11,9 +11,9 @@ Lokalny serwer AI dla gier i innych projektów: **głos → tekst → LLM → g�
   - stan NPC wobec gracza, np. złość 0–10.
 - **Gry wieloosobowe:** NPC wie, który gracz mówi. Jest tablica wyników i **sędzia**, który przyznaje albo odbiera punkty według zasad przysłanych przez grę.
 - **Interfejsy:** REST, WebSocket (`/ws/voice-turn`, `/ws/text-turn`), `/health`, przeglądarkowy **playground**.
-- **Bezpieczeństwo:** CORS, `X-API-Key` dla połączeń z zewnątrz, opcjonalny tunel Cloudflare, tryb bez okna.
+- **Bezpieczeństwo:** CORS, `X-API-Key` dla połączeń z zewnątrz, blokada `/playground` i `/docs` z internetu przy włączonym kluczu, automatyczne ukrywanie szczegółów sprzętu w `/health`, limity rozmiaru tekstu/audio, opcjonalny tunel Cloudflare, tryb bez okna.
 
-Hub nie zna zasad żadnej gry. Każda gra lub aplikacja wysyła w żądaniu swój prompt, schemat JSON i zasady punktacji. Cały kontrakt dla gier i agentów jest w **[API_CONTRACT.md](API_CONTRACT.md)**.
+Hub nie zna zasad żadnej gry. Każda gra lub aplikacja wysyła w żądaniu swój prompt, schemat JSON i zasady punktacji. Pełna specyfikacja API jest w **[API_CONTRACT.md](API_CONTRACT.md)**, a praktyczny poradnik budowania gier pod Huba (z gotowym kodem klienta i checklistą) w **[GAME_DEV_GUIDE.md](GAME_DEV_GUIDE.md)**.
 
 Na RTX 5070 Ti + i5-14600K od końca mowy gracza do pierwszego dźwięku NPC mija **~0.85–1.0 s**.
 
