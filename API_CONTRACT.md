@@ -6,8 +6,9 @@ Praktyczny poradnik krok po kroku z przykładami kodu i checklistą dla twórcó
 Hub to lokalny serwer AI: **STT** (polska mowa → tekst), **LLM** (Gemma 4 12B przez Ollamę), **pamięć** (SQLite) i **TTS** (tekst → głos).
 Nie zawiera żadnej logiki gier.
 
-- Adres lokalny: `http://127.0.0.1:8000` (gry PC / Sandbox 3D; w trybie podglądu preview: port `3000`)
-- Przez internet: `https://<losowy>.trycloudflare.com` lub własna subdomena tunelu Cloudflare
+- Adres lokalny: `http://127.0.0.1:8000` (gry PC / Sandbox 3D)
+- Domowe Wi-Fi (auto-HTTPS): `https://<IP-PC>:8000` (flaga `--lan` lub `start_wifi.bat`; certyfikat do pobrania z `GET /tls/cert.pem`)
+- Przez internet: stały adres bramki Cloudflare Worker lub bezpośredni adres tunelu `https://<losowy>.trycloudflare.com`
 - Interaktywna dokumentacja API: `GET /docs`
 - Strona testowa: `GET /playground`
 
@@ -23,9 +24,11 @@ Nie zawiera żadnej logiki gier.
 - Bez ustawionego `api_key` połączenia z zewnątrz dostają **403**.
 - Ruch z tunelu rozpoznawany jest po nagłówkach `cf-connecting-ip`, `cf-ray` lub `x-forwarded-for`.
 - Przeglądarka nie wyśle własnego nagłówka w WebSocket, więc dla WS (i opcjonalnie REST) działa `?api_key=...` w URL. Playground automatycznie przekazuje `?api_key=` z paska adresu do wszystkich żądań REST i WS.
-- **Ochrona `/playground` i `/docs` (`restrict_docs_and_playground_externally: true`):** gdy ustawiony jest `api_key`, strony `/`, `/playground` i `/docs` z zewnątrz wymagają klucza (`?api_key=...` albo nagłówek `X-API-Key`).
-- **Ochrona `/health` (`redact_external_health: true`):** z zewnątrz bez poprawnego klucza `/health` zwraca tylko minimalny status (`status`, `uptime_s`, gotowość silników, listę głosów i `redacted: true`), ukrywając ścieżki dyskowe, RAM/GPU i adres tunelu. Z localhosta lub z poprawnym kluczem zwraca pełne dane.
-- **CORS:** domyślnie przepuszcza `localhost`, `127.0.0.1` i `https://*.pages.dev`. W `config.local.yaml` zawęź regex wyłącznie do domeny swojej gry.
+- **Tryb tylko domowe Wi-Fi (`security.lan_only: true`):** odrzuca (`403`) wszelki ruch spoza `127.0.0.1` i sieci prywatnych LAN (`192.168.x.x`, `10.x.x.x`), a także żądania z nagłówkami proxy (`cf-connecting-ip`, `x-forwarded-for`).
+- **Ochrona `/playground`, `/docs` i `/openapi.json` (`restrict_docs_and_playground_externally: true`):** gdy ustawiony jest `api_key`, strony `/`, `/playground`, `/docs` i `/openapi.json` z zewnątrz wymagają klucza (`?api_key=...` albo nagłówek `X-API-Key`).
+- **Ochrona `/health` (`redact_external_health: true`):** z zewnątrz bez poprawnego klucza `/health` zwraca tylko minimalny status (`status`, `uptime_s`, gotowość silników, listę głosów i `redacted: true`), ukrywając ścieżki dyskowe, RAM/GPU, listę modeli Ollamy i adres tunelu. Z localhosta lub z poprawnym kluczem zwraca pełne dane.
+- **CORS:** domyślnie przepuszcza `localhost`, `127.0.0.1` i `https://*.pages.dev`. W `config.local.yaml` zawęź regex wyłącznie do domeny swojej gry / Workera.
+- **Bramka Cloudflare Worker:** przy dostępie przez Workera proxy gra wysyła hasło pokoju w `X-Game-Key` (REST) lub `?game_key=` (WebSocket), a Worker dokleja prawdziwy `X-API-Key` po stronie serwera.
 
 ### Limity wejścia (ochrona pamięci i GPU)
 

@@ -7,15 +7,19 @@
 # Przykład: config.local.example.yaml
 
 server:
-  host: 127.0.0.1          # 0.0.0.0 tylko jeśli gry łączą się z innych urządzeń w LAN
+  host: 127.0.0.1          # 0.0.0.0 tylko jeśli gry łączą się z innych urządzeń w LAN (albo użyj --lan)
   port: 8000
   log_level: info
+  tls: false               # true lub --tls: lokalne auto-HTTPS (certyfikat dla mikrofonu w Wi-Fi)
+  tls_certfile: null       # opcjonalnie własny certyfikat PEM (null = wygeneruj automatycznie w data/tls/)
+  tls_keyfile: null
 
 security:
-  api_key: null            # ustaw, aby wymagać X-API-Key od połączeń spoza 127.0.0.1 (tunel/LAN)
+  api_key: null            # ustaw, aby wymagać X-API-Key od połączeń spoza 127.0.0.1 (LAN / tunel)
   require_key_for_localhost: false
   restrict_docs_and_playground_externally: true  # blokuje /playground i /docs z zewnątrz bez api_key
   redact_external_health: true                   # ukrywa ścieżki z dysku w /health dla ruchu z tunelu/LAN
+  lan_only: false                                # true = dopuszczaj wyłącznie ruch z localhost i sieci domowej (LAN)
   cors_origins:
     - http://localhost
     - http://127.0.0.1

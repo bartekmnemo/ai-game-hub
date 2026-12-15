@@ -398,12 +398,15 @@ th { color: var(--faint); font-weight: 500; font-size: 11px; }
 <script>
 const $ = id => document.getElementById(id);
 const wsBase = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
-const apiKey = new URLSearchParams(location.search).get('api_key') || '';
+const urlParams = new URLSearchParams(location.search);
+const apiKey = urlParams.get('api_key') || '';
+const gameKey = urlParams.get('game_key') || '';
 const _rawFetch = window.fetch.bind(window);
 window.fetch = (url, init = {}) => {
-  if (!apiKey) return _rawFetch(url, init);
+  if (!apiKey && !gameKey) return _rawFetch(url, init);
   const headers = new Headers(init.headers || {});
-  headers.set('X-API-Key', apiKey);
+  if (apiKey) headers.set('X-API-Key', apiKey);
+  if (gameKey) headers.set('X-Game-Key', gameKey);
   return _rawFetch(url, { ...init, headers });
 };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -535,12 +538,13 @@ async function loadHealth() {
     const st = $('st'), cls = health.status === 'ok' ? 'ok' : health.status === 'starting' ? 'warn' : 'bad';
     st.className = 'chip ' + cls;
     st.querySelector('span').textContent = { ok: 'gotowy', starting: 'rozgrzewanie…', degraded: 'problem' }[health.status] || health.status;
-    const g = health.resources.gpu;
+    const g = health.resources?.gpu;
     if (g) { $('r-vram').style.width = (100 * g.vram_used_mb / g.vram_total_mb) + '%'; $('r-vram-t').textContent = `${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB`; }
     $('c-stt').textContent = '🎤 ' + (health.engines.stt.engine || '–').split(' + ')[0];
     $('c-stt').title = health.engines.stt.engine || '';
-    $('c-llm').textContent = '🧠 ' + health.engines.llm.model.split('/').pop().split(':')[0].replace(/-uncensored.*/, '');
-    $('c-llm').title = health.engines.llm.model;
+    const llmModel = health.engines.llm.model || '';
+    $('c-llm').textContent = llmModel ? ('🧠 ' + llmModel.split('/').pop().split(':')[0].replace(/-uncensored.*/, '')) : '🧠 LLM';
+    $('c-llm').title = llmModel;
     if (health.voices.length && !$('voice').options.length) { buildVoiceList(health); if (profile === 'wlasny') applyProfile('punkty'); }
     $('talk').disabled = !health.engines.stt.ready;
     renderStatus();
@@ -556,14 +560,15 @@ function renderStatus() {
     eng(e.stt.ready, 'STT', `${esc(e.stt.engine)} · VAD: ${e.stt.vad ? 'tak' : 'nie'}${e.stt.fallback_uses ? ` · użycia zapasowego: ${e.stt.fallback_uses}` : ''}`) +
     eng(e.tts.ready, 'TTS', `${esc(e.tts.engine)} ${e.tts.fallback ? '(zapas: ' + esc(e.tts.fallback) + ')' : '(bez zapasowego)'} · ${h.voices.length} głosów · ${(h.voice_presets || []).length} presetów`) +
     eng(e.llm.ready && e.llm.warm, 'LLM', `${esc(e.llm.model)} · ctx ${e.llm.num_ctx} · think domyślnie: ${e.llm.think_default} · kolejka: ${e.llm.queue_waiting}`) + '</div>');
-  const loaded = (h.ollama.loaded || []).map(m => `${esc(m.name.split('/').pop())}: ${m.vram_gb} GB VRAM, ${m.on_gpu_percent}% na GPU`).join('<br>') || 'brak załadowanego modelu';
-  out.push(`<div class="item"><b>Ollama</b> <span class="hint">${esc(h.ollama.version || '')}</span><div class="hint" style="margin-top:3px">${loaded}</div></div>`);
+  const ol = h.ollama || {};
+  const loaded = (ol.loaded || []).map(m => `${esc(m.name.split('/').pop())}: ${m.vram_gb} GB VRAM, ${m.on_gpu_percent}% na GPU`).join('<br>') || (ol.reachable === false ? 'Ollama nie odpowiada' : 'brak załadowanego modelu');
+  out.push(`<div class="item"><b>Ollama</b> <span class="hint">${esc(ol.version || '')}</span><div class="hint" style="margin-top:3px">${loaded}</div></div>`);
   if (h.ollama_env && !h.ollama_env.ok) out.push(`<div class="warnbox">⚠ Ollama bez <code>OLLAMA_FLASH_ATTENTION=1</code> / <code>OLLAMA_KV_CACHE_TYPE=q8_0</code>. Ustaw zmienne systemowe i zrestartuj Ollamę.</div>`);
-  if ((h.ollama.loaded || []).some(m => m.on_gpu_percent < 100)) out.push(`<div class="warnbox">⚠ Model nie mieści się w całości w VRAM i działa wolniej. Zamknij inne programy używające GPU.</div>`);
-  out.push('<div class="item"><b>Modele</b> <span class="hint">czytane na miejscu, bez kopiowania</span>' + Object.values(h.models).map(m =>
+  if ((ol.loaded || []).some(m => m.on_gpu_percent < 100)) out.push(`<div class="warnbox">⚠ Model nie mieści się w całości w VRAM i działa wolniej. Zamknij inne programy używające GPU.</div>`);
+  if (h.models) out.push('<div class="item"><b>Modele</b> <span class="hint">czytane na miejscu, bez kopiowania</span>' + Object.values(h.models).map(m =>
     `<div class="mrow"><span class="dot ${m.ok ? 'ok' : 'bad'}"></span><div class="grow"><div>${esc(m.label)}</div><div class="hint">${esc(m.ok ? m.path : m.error)}</div></div></div>`).join('') + '</div>');
   if (Object.keys(h.errors || {}).length) out.push(`<div class="warnbox">${Object.entries(h.errors).map(([k, v]) => `<b>${k}</b>: ${esc(v)}`).join('<br>')}</div>`);
-  out.push(`<div class="item"><dl class="kv"><dt>Tunel</dt><dd>${h.tunnel.enabled ? esc(h.tunnel.url || h.tunnel.error || 'uruchamianie…') : 'wyłączony'}</dd><dt>Działa od</dt><dd>${Math.round(h.uptime_s / 60)} min</dd></dl></div>`);
+  if (h.tunnel) out.push(`<div class="item"><dl class="kv"><dt>Tunel</dt><dd>${h.tunnel.enabled ? esc(h.tunnel.url || h.tunnel.error || 'uruchamianie…') : 'wyłączony'}</dd><dt>Działa od</dt><dd>${Math.round(h.uptime_s / 60)} min</dd></dl></div>`);
   $('statusbox').innerHTML = out.join('');
 }
 loadHealth();
@@ -830,7 +835,10 @@ function pushTimes() {
 // ================= WebSocket =================
 function openWs(path) {
   return new Promise((res, rej) => {
-    const suffix = apiKey ? (path.includes('?') ? '&' : '?') + 'api_key=' + encodeURIComponent(apiKey) : '';
+    const params = [];
+    if (apiKey) params.push('api_key=' + encodeURIComponent(apiKey));
+    if (gameKey) params.push('game_key=' + encodeURIComponent(gameKey));
+    const suffix = params.length ? (path.includes('?') ? '&' : '?') + params.join('&') : '';
     const ws = new WebSocket(wsBase + path + suffix); ws.binaryType = 'arraybuffer';
     ws.onmessage = e => { if (typeof e.data === 'string') handleEvent(JSON.parse(e.data), ws); else playChunk(e.data); };
     ws.onopen = () => res(ws); ws.onerror = rej;

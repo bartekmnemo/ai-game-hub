@@ -23,15 +23,20 @@ Na RTX 5070 Ti + i5-14600K od końca mowy gracza do pierwszego dźwięku NPC mij
 
 1. **Python 3.11–3.13** i **[Ollama](https://ollama.com)**. Pobierz model, np. `ollama pull gemma3:12b`, i wpisz jego nazwę w `config.local.yaml` → `llm.model` (wzór w `config.local.example.yaml`).
 2. **Modele mowy:** patrz [Modele](#modele) niżej. Hub sam je znajdzie.
-3. **Uruchom** `start_hub.bat`. Przy pierwszym uruchomieniu tworzy `.venv` i instaluje `requirements.txt`.
-4. Otwórz **http://127.0.0.1:8000/playground**.
+3. **Uruchom** `Uruchom_Hub.bat` (otwiera panel sterowania **ON/OFF** z auto-Ollamą i wyborem trybu Wi-Fi) albo `start_hub.bat` w trybie deweloperskim.
+4. Otwórz **http://127.0.0.1:8000/playground** (albo kliknij **Otwórz podgląd** w panelu sterowania).
 
 | Polecenie | Co robi |
 |---|---|
-| `python -m hub` | start serwera (z oknem konsoli) |
+| `ai-game-hub.exe` / `python -m hub --gui` | panel sterowania (ON/OFF, auto-Ollama + warmup LLM, hasło Wi-Fi, podgląd logów) |
+| `python -m hub` | start serwera w konsoli (do automatycznego startu Ollamy dodaj `--auto-ollama`) |
+| `python -m hub --lan` | tryb domowego Wi-Fi: nasłuch na `0.0.0.0` + lokalne auto-HTTPS (działa mikrofon na telefonie bez internetu) |
+| `python -m hub --tls` | włącza lokalne auto-HTTPS (samopodpisany certyfikat w `data/tls/`) |
 | `python -m hub --headless` | bez okna, logi w `logs\hub.log` (autostart) |
 | `python -m hub --tunnel` | tunel Cloudflare (wymaga `cloudflared` i `security.api_key`) |
 | `python -m hub models scan [--deep] [--save]` | pokazuje, które modele znalazł; `--save` zapisuje ścieżki do `config.local.yaml` |
+
+Dla szybkiego startu w domowym Wi-Fi jest też **`start_wifi.bat`** (odpala Ollamę i Huba z auto-HTTPS, a zamknięcie okna zatrzymuje wszystko).
 
 Z exe polecenia są te same: `ai-game-hub.exe --headless`, `ai-game-hub.exe models scan`.
 
@@ -91,9 +96,10 @@ Domyślna wartość jest w `config.yaml` → `llm.think` (`false`, czyli najszyb
 ## Exe
 
 ```
-build_exe.bat   →   dist\ai-game-hub\   (~330 MB, bez wag modeli, bez PyTorcha i bez Pipera)
+build_exe.bat   →   dist\ai-game-hub\   (~305 MB, bez wag modeli, bez PyTorcha i bez Pipera)
 ```
-Folder można przenieść w dowolne miejsce. `config.yaml`, `config.local.yaml`, `data\` i `logs\` leżą obok exe.
+Po zbudowaniu uruchom `dist\ai-game-hub\ai-game-hub.exe` (albo `Uruchom_Hub.bat` w folderze głównym): otwiera okienko sterowania z przyciskiem **Włącz/Wyłącz**, automatycznym startem Ollamy, rozgrzaniem LLM i trybem **Domowe Wi-Fi (auto-HTTPS)** (przy pierwszym uruchomieniu wybierasz lub losujesz hasło Wi-Fi).
+Folder `dist\ai-game-hub\` można przenieść w dowolne miejsce. `config.yaml`, `config.local.yaml`, `data\` i `logs\` leżą obok exe.
 
 ## Testy
 

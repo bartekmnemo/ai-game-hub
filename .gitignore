@@ -12,4 +12,3 @@ PLAN.md
 *.sqlite
 *.sqlite-*
 HANDOFF.md
-node_modules/

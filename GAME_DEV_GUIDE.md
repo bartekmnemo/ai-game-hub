@@ -64,21 +64,35 @@ class AudioQueue {
 
 ---
 
-## 3. Bezpieczeństwo: Cloudflare Tunnel + `api_key`
+## 3. Bezpieczeństwo: Cloudflare Worker Proxy (`X-Game-Key`) i tryb bezpośredni (`X-API-Key`)
 
 Gdy gra działa w internecie (np. na **Cloudflare Pages**) i łączy się z Twoim PC przez **Cloudflare Tunnel**:
 
-1. **Ustaw `security.api_key`** w `config.local.yaml` na długi losowy ciąg znaków.
-2. **Zawęź CORS** w `config.local.yaml` z ogólnego `*.pages.dev` tylko na adres swojej gry:
+1. **Ustaw `security.api_key`** w `config.local.yaml` na długi losowy ciąg znaków (`HUB_API_KEY`).
+2. **Zawęź CORS** w `config.local.yaml` do `localhost`, `127.0.0.1` oraz swoich domen (`*.twoj-login.workers.dev`, `*.pages.dev`):
    ```yaml
    security:
-     api_key: "twoj-dlugi-klucz"
-     cors_origin_regex: '^https?://(localhost|127\.0\.0\.1)(:\d+)?$|^https://([a-z0-9-]+\.)?twoja-gra\.pages\.dev$'
+     api_key: "twoj-dlugi-klucz-hub"
+     cors_origin_regex: '^https?://(localhost|127\.0\.0\.1)(:\d+)?$|^https://([a-z0-9-]+\.)*twoj-login\.workers\.dev$|^https://([a-z0-9-]+\.)*pages\.dev$'
    ```
-3. **Nie zaszywaj `api_key` w publicznym JS**, jeśli gra ma być dostępna dla nieznajomych:
-   - **Opcja najprostsza (dla znajomych / imprez):** ekran startowy gry ma pole „Adres Huba” i „Hasło pokoju (`api_key`)”, zapamiętywane w `sessionStorage`.
-   - **Opcja produkcyjna (Cloudflare Pages Functions):** klucz trzymasz jako sekret w Cloudflare Pages, a backendowa funkcja proxy dokleja nagłówek `X-API-Key`.
-4. Z zewnątrz (bez klucza) `/health` automatycznie ukrywa ścieżki dyskowe i szczegóły sprzętu, a `/playground` i `/docs` wymagają klucza (`?api_key=...`).
+3. **Zalecany wzorzec (Cloudflare Worker bramka + hasło pokoju):**
+   - Publiczny adres dla gry to np. `https://moj-hub.twoj-login.workers.dev` (stały URL, nawet gdy Quick Tunnel zmienia adres po restarcie PC).
+   - Gra wysyła od gracza wyłącznie lekkie hasło pokoju w nagłówku **`X-Game-Key`** (REST) lub **`?game_key=...`** (WebSocket).
+   - Worker weryfikuje `game_key` po swojej stronie, wycina go z URL, blokuje `/admin*`, `/docs`, `/openapi.json` i dokleja prawdziwy sekret **`X-API-Key: HUB_API_KEY`** zanim przekaże ruch do tunelu. Dzięki temu gracze nigdy nie widzą głównego klucza Huba!
+4. **Tryb bezpośredni (lokalnie / w sieci LAN bez Workera):**
+   - Jeśli gra łączy się wprost z `http://127.0.0.1:8000` — klucz nie jest wymagany (chyba że `require_key_for_localhost: true`).
+   - Jeśli łączy się z innego urządzenia w LAN bez Workera, przekazuje `X-API-Key` / `?api_key=`.
+5. Z zewnątrz (bez poprawnego `X-API-Key`) `/health` automatycznie ukrywa ścieżki dyskowe, RAM/GPU, listę modeli i URL tunelu (`redacted: true`), a `/`, `/playground`, `/docs` i `/openapi.json` są zablokowane.
+
+---
+
+## 3a. Tryb 100% domowe Wi-Fi (auto-HTTPS bez internetu i bez Cloudflare)
+
+Jeśli grasz z telefonu wyłącznie w swojej domowej sieci Wi-Fi:
+
+1. Uruchom Hub z flagą `--lan` (albo dwuklikiem w **`start_wifi.bat`**). Hub sam wykryje lokalne IP komputera (np. `192.168.1.50`) i wygeneruje lokalny certyfikat HTTPS w `data/tls/`.
+2. W `config.local.yaml` ustaw prosty `api_key` (np. `twoje-haslo-wifi` — albo wybierz go przy pierwszym uruchomieniu `ai-game-hub.exe`) oraz `lan_only: true` — nikt spoza Twojego Wi-Fi nie połączy się z Hubem.
+3. **Na telefonie (raz):** otwórz `https://<IP-PC>:8000/playground?api_key=<klucz>` i zaakceptuj lokalny certyfikat („Zaawansowane → Przejdź do witryny”), albo pobierz `https://<IP-PC>:8000/tls/cert.pem` i zainstaluj go jako zaufany certyfikat w telefonie (wtedy nawet osobne gry z `https://...` połączą się w tle bez ostrzeżeń).
 
 ---
 
@@ -94,17 +108,24 @@ Gdy gra działa w internecie (np. na **Cloudflare Pages**) i łączy się z Twoi
 
 ## 5. Minimalny klient JS (`HubClient`) do skopiowania do gry
 
-Ten krótki wrapper obsługuje nagłówek `X-API-Key` dla REST, `?api_key=` dla WebSocket i kontrolę gotowości Huba:
+Ten krótki wrapper domyślnie obsługuje bramkę Cloudflare Workera (`X-Game-Key` w REST i `?game_key=` w WebSocket), a w trybie bezpośrednim (`mode = 'direct'`) może łączyć się wprost z Hubem (`X-API-Key` / `?api_key=`):
 
 ```js
 export class HubClient {
-  constructor(baseUrl, apiKey = '') {
+  /**
+   * @param {string} baseUrl np. 'https://moj-hub.twoj-login.workers.dev' lub 'http://127.0.0.1:8000'
+   * @param {string} key hasło pokoju (GAME_PASS) dla Workera lub API key bezpośrednio
+   * @param {'worker'|'direct'} mode 'worker' -> X-Game-Key / ?game_key= ; 'direct' -> X-API-Key / ?api_key=
+   */
+  constructor(baseUrl, key = '', mode = 'worker') {
     this.baseUrl = baseUrl.replace(/\/$/, '');
-    this.apiKey = apiKey.trim();
+    this.key = key.trim();
+    this.headerName = mode === 'direct' ? 'X-API-Key' : 'X-Game-Key';
+    this.queryParam = mode === 'direct' ? 'api_key' : 'game_key';
   }
 
   headers(extra = {}) {
-    return this.apiKey ? { ...extra, 'X-API-Key': this.apiKey } : { ...extra };
+    return this.key ? { ...extra, [this.headerName]: this.key } : { ...extra };
   }
 
   async health() {
@@ -128,7 +149,8 @@ export class HubClient {
 
   openWs(path) {
     const wsBase = this.baseUrl.replace(/^http/, 'ws');
-    const qs = this.apiKey ? `?api_key=${encodeURIComponent(this.apiKey)}` : '';
+    const sep = path.includes('?') ? '&' : '?';
+    const qs = this.key ? `${sep}${this.queryParam}=${encodeURIComponent(this.key)}` : '';
     const ws = new WebSocket(`${wsBase}${path}${qs}`);
     ws.binaryType = 'arraybuffer';
     return ws;
@@ -144,8 +166,9 @@ Zadbaj w UI gry o przyjazne komunikaty dla najważniejszych kodów:
 
 | Kod / Zdarzenie | Przyczyna | Co powinna zrobić gra |
 |---|---|---|
-| `401` / `error: unauthorized` | Zły lub brakujący `api_key` | Pokazać ekran wpisania hasła pokoju / klucza API |
-| `403` | Połączenie z internetu przy pustym `api_key` na Hubie | Poinformować gospodarza, by ustawił `security.api_key` w `config.local.yaml` |
+| `401` / `error: unauthorized` | Zły lub brakujący klucz (`game_key` / `api_key`) | Pokazać ekran wpisania hasła pokoju |
+| `403` | Połączenie z internetu przy pustym `api_key` na Hubie lub zablokowana ścieżka (`/admin*`, `/docs`) | Poinformować gospodarza o sprawdzeniu konfiguracji |
+| `503` (`{"status":"offline"}`) | Komputer gospodarza z Hubem jest wyłączony lub tunel jeszcze nie wystartował | Pokazać „Serwer gospodarza jest offline” i przycisk ponowienia |
 | `400` / `413` / `audio_too_large` | Przekroczony limit tekstu (4k TTS / 8k user / 16k prompt / 2k kronika) lub audio (> 25 MB) | Skrócić tekst albo przyciąć czas nagrywania (np. maks. 30–45 s na turę) |
 | `422` / `empty_audio` | Cisza lub zbyt krótkie nagranie z mikrofonu | Wyświetlić „Nie usłyszałem Cię — spróbuj jeszcze raz” i nie tracić tury |
 | `status: "starting"` w `/health` | Modele jeszcze ładują się do VRAM | Pokazać pasek „Rozgrzewam AI…” i ponawiać `GET /health` co 2 s |
@@ -189,7 +212,7 @@ Budujemy grę [NAZWA GRY] jako osobną aplikację front-endową (Cloudflare Page
 Przeczytaj uważnie załączone pliki API_CONTRACT.md oraz GAME_DEV_GUIDE.md.
 Zasady:
 - Cała logika gry (rundy, zasady, gracze, timery, warunki wygranej, prompty NPC i zasady sędziego) jest w tym repo — nie zakładaj żadnej logiki po stronie Huba.
-- Na ekranie ustawień/połączenia pozwól podać adres Huba (domyślnie http://127.0.0.1:8000 albo adres tunelu Cloudflare) oraz opcjonalny klucz API (przekazywany jako nagłówek X-API-Key w REST i ?api_key= w WebSocket).
+- Na ekranie ustawień/połączenia pozwól podać adres Huba (np. stały adres Workera Cloudflare `https://moj-hub.twoj-login.workers.dev` albo lokalny `http://127.0.0.1:8000`) oraz hasło pokoju (przekazywane jako nagłówek `X-Game-Key` w REST i `?game_key=` w WebSocket przy połączeniu z Workerem, lub `X-API-Key` / `?api_key=` bezpośrednio).
 - Obsłuż strumieniowanie głosu przez WS /ws/voice-turn (i awaryjnie /ws/text-turn) z kolejką AudioContext i przyciskiem przerwania (abort).
-- Przed startem gry sprawdź GET /health i pokaż czytelny status połączenia.
+- Przed startem gry sprawdź GET /health i pokaż czytelny status połączenia (w tym `503 offline` oraz `status === "starting"`).
 ```
