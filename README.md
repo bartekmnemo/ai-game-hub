@@ -89,6 +89,34 @@ Hub daje ogólne klocki, a zasady trzyma gra:
 
 W playgroundzie są gotowe profile do wypróbowania: 🏆 Punkty za dialog, 🚪 Przekonaj NPC, 🌍 Wolny świat.
 
+## Gry w Hubie
+
+Hub sam podaje gry przeglądarkowe, więc gra nie potrzebuje własnego serwera ani okna konsoli:
+
+- `/games` — strona z kaflami wykrytych gier i kodem QR dla telefonu (przycisk **Gry** w panelu Huba),
+- `/games/<id>/` — sama gra, pod tym samym adresem, portem i certyfikatem co API Huba.
+
+Hub szuka gier w folderze `games/` obok siebie oraz w folderach z `games.dirs` (wpisz je w `config.local.yaml`):
+
+```yaml
+games:
+  dirs:
+    - 'D:\Gry'
+```
+
+Grą jest każdy podfolder z plikiem `game.json` (albo z samym `index.html` / `web/index.html`):
+
+```json
+{"id": "moja-gra", "name": "Moja gra", "description": "Krótki opis na kaflu", "icon": "🎲", "web_root": "web", "entry": "index.html", "thumbnail": "thumbnail.jpg"}
+```
+
+`thumbnail` to obrazek na kafel (najlepiej 16:9, np. 960×540), ścieżka względem `web_root`. Bez wpisu Hub sam weźmie plik
+`thumbnail.jpg` / `.png` / `.webp` / `.svg`, a gdy go nie ma, pokaże kolorowe tło z ikoną.
+
+Nowa gra pojawia się na liście po kilku sekundach, bez restartu Huba. Adres dla telefonu i kod QR są wyliczane na bieżąco,
+więc nadążają za zmianą adresu IP komputera. Hub tylko czyta foldery gier i nie podaje z nich plików ukrytych, skryptów
+(`.py`, `.bat`), kluczy ani konfiguracji. Szczegóły dla twórców gier: `GAME_DEV_GUIDE.md`, sekcja 3b.
+
 ## Myślenie modelu (think)
 
 Domyślna wartość jest w `config.yaml` → `llm.think` (`false`, czyli najszybsze odpowiedzi). Każde żądanie może ją nadpisać polem `"think": true | false | "low" | "medium" | "high"`.

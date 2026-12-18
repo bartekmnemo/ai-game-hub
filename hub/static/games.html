@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ai-game-hub · Gry</title>
+<meta name="referrer" content="no-referrer">
+<style>
+:root {
+  --bg: #0b0d12; --bg2: #10131a; --card: #151922; --card2: #1a1f2a; --line: #242a37; --line2: #2f3647;
+  --text: #e7eaf1; --dim: #8b93a7; --faint: #5d6579;
+  --acc: #6d8bff; --acc2: #8a6dff; --ok: #34d399; --warn: #fbbf24; --bad: #f87171;
+  --r: 14px; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+a { color: inherit; }
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 20px; flex-wrap: wrap;
+  background: rgba(11,13,18,.85); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; }
+.logo { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--acc), var(--acc2)); display: grid; place-items: center; font-size: 15px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 12px; background: var(--card2); color: var(--dim); border: 1px solid var(--line); white-space: nowrap; }
+.chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); display: inline-block; }
+.chip.ok i { background: var(--ok); box-shadow: 0 0 8px var(--ok); } .chip.warn i { background: var(--warn); } .chip.bad i { background: var(--bad); }
+.spacer { flex: 1; }
+.top a { color: var(--dim); text-decoration: none; font-size: 13px; } .top a:hover { color: var(--text); }
+main { max-width: 1100px; margin: 0 auto; padding: 22px 20px 48px; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+.lead { color: var(--dim); margin: 0 0 20px; }
+.note { border: 1px solid var(--line); background: var(--card); border-radius: var(--r); padding: 12px 16px; color: var(--dim); margin: 0 0 18px; }
+.note.warn { border-color: rgba(251,191,36,.4); color: #f3d98a; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 18px; }
+.game { border: 1px solid var(--line); background: var(--card); border-radius: var(--r); display: flex; flex-direction: column; overflow: hidden;
+  transition: border-color .2s, transform .2s, box-shadow .2s; }
+.game:hover, .game:focus-within { border-color: var(--acc); transform: translateY(-3px); box-shadow: 0 14px 34px rgba(0,0,0,.45); }
+.cover { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: linear-gradient(135deg, #27306b, #4a2d7a 55%, #7a2d5e); }
+.cover img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .45s ease; }
+.game:hover .cover img { transform: scale(1.05); }
+.cover .big { position: absolute; inset: 0; display: grid; place-items: center; font-size: 76px; filter: drop-shadow(0 6px 14px rgba(0,0,0,.45)); }
+.cover::after { content: ""; position: absolute; inset: auto 0 0 0; height: 45%; background: linear-gradient(transparent, rgba(21,25,34,.92)); pointer-events: none; }
+.cover:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.body { padding: 0 18px 18px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+.body .head { margin-top: -30px; position: relative; align-items: flex-end; }
+.body .play { margin-top: auto; }
+@media (prefers-reduced-motion: reduce) { .game, .cover img { transition: none; } .game:hover { transform: none; } .game:hover .cover img { transform: none; } }
+.head { display: flex; gap: 14px; align-items: center; }
+.icon { width: 56px; height: 56px; flex: none; border-radius: 14px; background: var(--card2); border: 1px solid var(--line2); box-shadow: 0 6px 16px rgba(0,0,0,.5); display: grid; place-items: center; font-size: 30px; }
+.game h2 { font-size: 18px; margin: 0; overflow-wrap: anywhere; }
+.game .ver { color: var(--faint); font-size: 12px; }
+.game p { margin: 0; color: var(--dim); overflow-wrap: anywhere; }
+.play { display: block; text-align: center; text-decoration: none; font-weight: 650; padding: 11px 14px; border-radius: 10px; color: #fff;
+  background: linear-gradient(135deg, var(--acc), var(--acc2)); }
+.play:hover { filter: brightness(1.1); }
+.play:focus-visible, .copy:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.phone { display: flex; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding-top: 12px; }
+.qr { width: 116px; height: 116px; flex: none; border-radius: 8px; overflow: hidden; background: #fff; }
+.qr svg { display: block; width: 100%; height: 100%; }
+.phone .txt { min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--dim); }
+.phone code { font-family: var(--mono); font-size: 12px; color: #93c5fd; overflow-wrap: anywhere; }
+.copy { align-self: flex-start; font: inherit; font-size: 12px; color: var(--text); background: var(--card2); border: 1px solid var(--line2); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+.copy:hover { border-color: var(--acc); }
+.empty { border: 1px dashed var(--line2); border-radius: var(--r); padding: 28px; color: var(--dim); text-align: center; }
+.empty code { font-family: var(--mono); color: var(--text); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><div class="logo">🎮</div>ai-game-hub</div>
+  <span id="hub-chip" class="chip"><i></i><span>Sprawdzam Hub…</span></span>
+  <span id="lan-chip" class="chip"><i></i><span>…</span></span>
+  <div class="spacer"></div>
+  <a id="pg-link" href="/playground">Playground</a>
+</header>
+<main>
+  <h1>Gry</h1>
+  <p class="lead">Wybierz grę. Gry działają pod tym samym adresem co Hub, więc nic więcej nie trzeba uruchamiać.</p>
+  <div id="notes"></div>
+  <div id="list" class="grid" aria-live="polite"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+// hasło Wi-Fi z linku / kodu QR przekazujemy dalej do gry i do playgroundu
+const apiKey = new URLSearchParams(location.search).get('api_key') || '';
+const withKey = (url) => (apiKey ? `${url}?api_key=${encodeURIComponent(apiKey)}` : url);
+$('pg-link').href = withKey('/playground');
+
+function qrSvg(rows, quiet = 2) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const n = rows.length + quiet * 2;
+  let d = '';
+  rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '1') d += `M${x + quiet} ${y + quiet}h1v1h-1z`; });
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${n} ${n}`);
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Kod QR z adresem gry');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('fill', '#0c0820');
+  svg.append(path);
+  return svg;
+}
+
+function setChip(id, cls, text) { const c = $(id); c.className = `chip ${cls}`; c.lastElementChild.textContent = text; }
+
+function gameCard(g, data) {
+  const card = el('article', 'game');
+  const cover = el('a', 'cover');
+  cover.href = withKey(g.url);
+  cover.setAttribute('aria-label', `Graj: ${g.name}`);
+  const big = el('div', 'big', g.icon || '🎮');
+  if (g.thumbnail) {
+    const img = el('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => { img.remove(); cover.append(big); });   // brak pliku: zostaje tło z ikoną
+    img.src = g.thumbnail;
+    cover.append(img);
+  } else cover.append(big);
+  const c = el('div', 'body');
+  card.append(cover, c);
+  const head = el('div', 'head');
+  head.append(el('div', 'icon', g.icon || '🎮'));
+  const t = el('div');
+  t.append(el('h2', '', g.name));
+  if (g.version) t.append(el('div', 'ver', `wersja ${g.version}`));
+  head.append(t);
+  c.append(head);
+  if (g.description) c.append(el('p', '', g.description));
+  const play = el('a', 'play', 'Graj');
+  play.href = withKey(g.url);
+  c.append(play);
+  if (g.phone_url && g.qr) {
+    const ph = el('div', 'phone');
+    const q = el('div', 'qr');
+    q.append(qrSvg(g.qr));
+    const txt = el('div', 'txt');
+    txt.append(el('span', '', data.key_included ? '📱 Telefon w tym samym Wi-Fi. Kod zawiera hasło Wi-Fi Huba.' : '📱 Telefon w tym samym Wi-Fi:'));
+    txt.append(el('code', '', g.phone_url_plain));
+    const copy = el('button', 'copy', 'Kopiuj link');
+    copy.type = 'button';
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(g.phone_url); copy.textContent = 'Skopiowano'; }
+      catch { copy.textContent = 'Nie udało się skopiować'; }
+      setTimeout(() => { copy.textContent = 'Kopiuj link'; }, 1600);
+    });
+    txt.append(copy);
+    ph.append(q, txt);
+    c.append(ph);
+  }
+  return card;
+}
+
+let lastJson = '';
+function render(data) {
+  const notes = $('notes');
+  notes.replaceChildren();
+  const onThisPc = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+  if (onThisPc && !data.lan) {
+    notes.append(el('div', 'note', 'Hub działa tylko na tym komputerze. Żeby grać na telefonie, włącz w panelu Huba tryb „Domowe Wi-Fi” (albo uruchom start_wifi.bat) — przy grach pojawi się wtedy kod QR.'));
+  } else if (onThisPc && data.lan && !data.phone_mic_ok) {
+    notes.append(el('div', 'note warn', 'Hub jest widoczny w sieci, ale bez HTTPS. Mikrofon na telefonie wymaga HTTPS — uruchom Hub w trybie „Domowe Wi-Fi”.'));
+  }
+  setChip('lan-chip', data.lan ? 'ok' : '', data.lan ? 'Wi-Fi: włączone' : 'Tylko ten komputer');
+  const list = $('list');
+  if (!data.games.length) {
+    const e = el('div', 'empty');
+    e.append('Nie znaleziono żadnej gry. Wrzuć folder gry do ', el('code', '', 'games'), ' obok Huba albo dopisz jego lokalizację w ',
+      el('code', '', 'config.local.yaml'), ' → ', el('code', '', 'games.dirs'), '.');
+    list.className = '';
+    list.replaceChildren(e);
+    return;
+  }
+  list.className = 'grid';
+  list.replaceChildren(...data.games.map((g) => gameCard(g, data)));
+}
+
+async function refresh() {
+  try {
+    const r = await fetch('/api/games', { cache: 'no-store' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const text = await r.text();
+    if (text !== lastJson) { lastJson = text; render(JSON.parse(text)); }  // adres IP albo lista gier się zmieniły
+  } catch {
+    if (!lastJson) $('list').replaceChildren(el('div', 'empty', 'Hub nie odpowiada. Sprawdź, czy jest włączony.'));
+  }
+  try {
+    const r = await fetch('/health', { cache: 'no-store' });
+    const h = await r.json();
+    const map = { ok: ['ok', 'Hub AI: gotowy'], starting: ['warn', 'Rozgrzewam AI…'] };
+    const [cls, label] = map[h.status] || ['bad', 'Hub AI: problem z silnikiem'];
+    setChip('hub-chip', cls, label);
+  } catch { setChip('hub-chip', 'bad', 'Hub nie odpowiada'); }
+}
+refresh();
+setInterval(refresh, 8000);
+</script>
+</body>
+</html>

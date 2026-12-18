@@ -9,12 +9,14 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from .api import games as games_api
 from .api import rest, ws
 from .config import Settings
 from .discovery import discover
 from .engines.llm import OllamaClient
 from .engines.stt import SttEngine
 from .engines.tts import TtsEngine
+from .games import GameRegistry
 from .memory.store import MemoryStore
 from .security import external_docs_blocked, is_private_or_loopback
 from .state import HubState
@@ -65,7 +67,8 @@ async def _load_engines(state: HubState) -> None:
     state.loading = False
     scheme = "https" if s.server.tls else "http"
     shown_host = detect_lan_ipv4() if (s.server.host in ("0.0.0.0", "") and s.server.tls) else s.server.host
-    log.info("Hub gotowy. Playground: %s://%s:%d/playground", scheme, shown_host, s.server.port)
+    log.info("Hub gotowy. Gry: %s://%s:%d/games | Playground: %s://%s:%d/playground",
+             scheme, shown_host, s.server.port, scheme, shown_host, s.server.port)
 
 
 def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
@@ -79,6 +82,9 @@ def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
         await memory.open()
         state = HubState(settings=settings, models=models, memory=memory, llm=OllamaClient(settings.llm))
         state.server = getattr(app.state, "server", None)
+        state.games = GameRegistry(settings)
+        found = await asyncio.to_thread(state.games.scan, True)
+        log.info("Gry: %d wykrytych%s", len(found), (" (" + ", ".join(found) + ")") if found else "")
         app.state.hub = state
         loader = asyncio.create_task(_load_engines(state))
         if tunnel or settings.tunnel.enabled:
@@ -113,6 +119,7 @@ def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
         allow_methods=["*"], allow_headers=["*"],
         expose_headers=["X-TTS-ms", "X-Sample-Rate", "X-Voice-Id", "X-Audio-Duration-ms"])
     app.include_router(rest.router)
+    app.include_router(games_api.router)
     app.include_router(rest.api)
     app.include_router(ws.router)
     return app

@@ -129,6 +129,11 @@ class TunnelCfg(BaseModel):
     webhook_secret: Optional[str] = None
 
 
+class GamesCfg(BaseModel):
+    enabled: bool = True
+    dirs: list[str] = Field(default_factory=list)   # dodatkowe foldery z grami (poza games/ obok Huba)
+
+
 class Settings(BaseModel):
     server: ServerCfg = Field(default_factory=ServerCfg)
     security: SecurityCfg = Field(default_factory=SecurityCfg)
@@ -138,6 +143,7 @@ class Settings(BaseModel):
     llm: LlmCfg = Field(default_factory=LlmCfg)
     memory: MemoryCfg = Field(default_factory=MemoryCfg)
     tunnel: TunnelCfg = Field(default_factory=TunnelCfg)
+    games: GamesCfg = Field(default_factory=GamesCfg)
 
     def db_file(self) -> Path:
         p = Path(self.memory.db_path)

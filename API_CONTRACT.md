@@ -265,6 +265,19 @@ Pola są jak w `judge`, a do tego `game_id`, `session_id`, `turn_id` (session_ch
 
 W testach wszystkie trzy tryby dały prawie identyczne werdykty.
 
+### Gry podawane przez Hub
+
+| Adres | Opis |
+|---|---|
+| `GET /games` | Strona z kaflami gier i kodami QR. |
+| `GET /games/{id}/...` | Statyczne pliki gry (tylko odczyt; bez plików ukrytych, skryptów, kluczy i konfiguracji). |
+| `GET /api/games` | `{"games": [{"id", "name", "description", "icon", "version", "url", "thumbnail", "phone_url", "phone_url_plain", "qr"}], "lan", "phone_mic_ok", "key_included", ...}` |
+| `GET /api/games/{id}/info` | Dane połączenia jednej gry: `local_url`, `phone_url`, `phone_url_plain`, `key_included`, `phone_mic_ok`, `qr`, `hub: {running, scheme, status}`. |
+
+Adresy nie wymagają `X-API-Key`. Pola `phone_url`, `phone_url_plain` i `qr` są wypełnione tylko dla żądań z komputera z Hubem
+i tylko wtedy, gdy Hub słucha w sieci (`--lan` albo `server.host: 0.0.0.0`); w pozostałych przypadkach mają wartość `null`.
+`qr` to lista wierszy ze znakami `0`/`1`. Przy `security.lan_only: true` adresy działają wyłącznie z sieci lokalnej.
+
 ### `POST /admin/shutdown`
 Domyślnie wyłączony (`404`). Po włączeniu `security.admin.enabled: true` wymaga nagłówka `X-Admin-Key`.
 

@@ -25,6 +25,7 @@ class HubState:
     stt: Optional["SttEngine"] = None
     tts: Optional["TtsEngine"] = None
     tunnel: Optional["Tunnel"] = None
+    games: Any = None   # GameRegistry (gry serwowane pod /games/<id>/)
     loading: bool = True
     errors: dict[str, str] = field(default_factory=dict)
     started_at: float = field(default_factory=time.time)

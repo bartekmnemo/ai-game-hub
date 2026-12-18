@@ -32,8 +32,8 @@ class HubControlApp:
         self._last_log_size = 0
 
         self.root.title("ai-game-hub · Panel sterowania")
-        self.root.geometry("760x560")
-        self.root.minsize(660, 480)
+        self.root.geometry("920x560")
+        self.root.minsize(860, 480)
         self.root.configure(bg="#0b0d12")
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
@@ -94,6 +94,13 @@ class HubControlApp:
             activebackground="#1d4ed8", activeforeground="white", relief="flat", padx=16, pady=8, cursor="hand2",
         )
         self.toggle_btn.pack(side="left", padx=(0, 10))
+
+        self.games_btn = tk.Button(
+            btn_row, text="Gry", command=self.open_games,
+            font=("Segoe UI", 10, "bold"), bg="#4f46e5", fg="white",
+            activebackground="#4338ca", activeforeground="white", relief="flat", padx=18, pady=8, cursor="hand2",
+        )
+        self.games_btn.pack(side="left", padx=(0, 10))
 
         self.preview_btn = tk.Button(
             btn_row, text="Otwórz podgląd (Playground)", command=self.open_playground,
@@ -157,12 +164,15 @@ class HubControlApp:
         if self.mode_var.get() == "wifi":
             ip = detect_lan_ipv4()
             self.url_var.set(
+                f"Gry (PC):       https://127.0.0.1:{port}/games\n"
+                f"Gry (telefon):  {self._phone_playground_url().replace('/playground', '/games', 1)}\n"
                 f"PC / Podgląd:   https://127.0.0.1:{port}/playground\n"
                 f"Telefon (Wi-Fi): {self._phone_playground_url()}\n"
                 f"Certyfikat:     https://{ip}:{port}/tls/cert.pem"
             )
         else:
             self.url_var.set(
+                f"Gry (PC):       http://127.0.0.1:{port}/games\n"
                 f"PC / Podgląd:   http://127.0.0.1:{port}/playground\n"
                 f"Tryb tylko lokalny (port {port} nie jest otwarty na sieć Wi-Fi)."
             )
@@ -379,6 +389,9 @@ class HubControlApp:
         else:
             self.start_hub()
 
+    def open_games(self) -> None:
+        webbrowser.open(self._local_playground_url().replace("/playground", "/games", 1))
+
     def open_playground(self) -> None:
         webbrowser.open(self._local_playground_url())
 
@@ -397,6 +410,7 @@ class HubControlApp:
         else:
             self.toggle_btn.configure(text="Włącz Huba", bg="#16a34a", activebackground="#15803d", state="normal")
         self.preview_btn.configure(state="normal" if running else "disabled")
+        self.games_btn.configure(state="normal" if running else "disabled")
 
     def _poll_loop(self) -> None:
         if self.closing:

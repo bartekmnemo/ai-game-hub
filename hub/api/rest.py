@@ -165,7 +165,8 @@ async def playground() -> FileResponse:
 
 @router.get("/", include_in_schema=False)
 async def root() -> JSONResponse:
-    return JSONResponse({"name": "ai-game-hub", "health": "/health", "playground": "/playground", "docs": "/docs"})
+    return JSONResponse({"name": "ai-game-hub", "health": "/health", "games": "/games", "playground": "/playground",
+                         "docs": "/docs"})
 
 
 # ---------------- STT ----------------

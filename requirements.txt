@@ -14,6 +14,7 @@ supertonic>=1.3          # Supertonic 3 TTS
 av>=14.0                 # dekodowanie WebM/Opus/OGG/WAV, kodowanie OGG/MP3 w pamięci
 psutil>=5.9
 nvidia-ml-py>=12.0       # odczyt VRAM do /health
+segno>=1.6               # kody QR z adresem gry dla telefonu (czysty Python)
 
 # testy / budowanie
 websockets>=12

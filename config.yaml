@@ -111,3 +111,7 @@ tunnel:
   cloudflared_path: null   # null = szukaj w PATH
   webhook_url: null        # opcjonalny Worker, który dostaje {"url": "..."}
   webhook_secret: null
+
+games:
+  enabled: true            # Hub podaje gry pod /games/<id>/ (jeden adres i certyfikat dla gry i API)
+  dirs: []                 # dodatkowe foldery z grami; zawsze sprawdzany jest folder games/ obok Huba

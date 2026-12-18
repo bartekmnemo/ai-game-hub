@@ -96,6 +96,29 @@ Jeśli grasz z telefonu wyłącznie w swojej domowej sieci Wi-Fi:
 
 ---
 
+## 3b. Gra podawana przez Hub (`/games/<id>/`) — najprostsza droga
+
+Jeśli gra to statyczne pliki (HTML/JS/CSS), Hub poda je sam. Wystarczy folder gry z plikiem `game.json`
+w `games/` obok Huba albo w folderze z `games.dirs` (README, sekcja „Gry w Hubie”). Co to daje:
+
+- gra i API mają **ten sam adres** (`location.origin`), więc nie ma CORS, drugiego portu ani drugiego certyfikatu do zaakceptowania na telefonie,
+- gracz niczego nie uruchamia osobno: wchodzi na `/games`, klika kafel albo skanuje kod QR.
+
+Zasady dla gry:
+
+1. **Tylko ścieżki względne** (`css/style.css`, `js/main.js`), bo gra leży pod `/games/<id>/`, a nie w korzeniu.
+2. **Adres Huba:** gdy `location.pathname` zaczyna się od `/games/`, użyj `location.origin`. W innym wypadku (gra uruchomiona osobno) zostaw własne ustawienie adresu.
+   ```js
+   const underHub = /^\/games\/[^/]+\//.test(location.pathname);
+   const hubUrl = underHub ? location.origin : (savedUrl || 'http://127.0.0.1:8000');
+   ```
+3. **Hasło Wi-Fi:** kod QR prowadzi do `/games/<id>/?api_key=...`. Odczytaj `api_key` z adresu, zapamiętaj i usuń z paska adresu (`history.replaceState`).
+4. **Kod QR we własnym lobby (opcjonalnie):** `GET /api/games/<id>/info` zwraca `phone_url`, `phone_url_plain`, `key_included`, `phone_mic_ok` i `qr` (wiersze znaków `0`/`1`). Adres dla telefonu i kod dostaje tylko przeglądarka na komputerze z Hubem.
+
+5. **Miniaturka:** dodaj `thumbnail.jpg` (16:9, np. 960×540) do folderu podawanego przez Hub i wpisz `"thumbnail": "thumbnail.jpg"` w `game.json` — zrzut ekranu z gry sprawdza się najlepiej.
+
+`GET /api/games` zwraca listę gier (`id`, `name`, `description`, `icon`, `url`, `thumbnail`). Oba adresy nie wymagają klucza API, bo nie dają dostępu do modeli.
+
 ## 4. Jak pisać prompty, `json_schema` i sędziego
 
 - **Krótkie odpowiedzi NPC = szybki głos:** w `system_prompt` wpisuj wprost limit (np. „Odpowiadasz krótko, 1–2 zdania, potocznie, po polsku”). Pierwszy kawałek dźwięku ruszy poniżej sekundy.

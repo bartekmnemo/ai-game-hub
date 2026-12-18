@@ -10,7 +10,7 @@ for pkg in ("onnx_asr", "supertonic", "av", "onnxruntime", "uvicorn", "websocket
     binaries += b
     hiddenimports += h
 hiddenimports += collect_submodules("hub")
-hiddenimports += ["aiosqlite", "pynvml", "multipart", "python_multipart", "yaml", "psutil"]
+hiddenimports += ["aiosqlite", "pynvml", "multipart", "python_multipart", "yaml", "psutil", "segno"]
 datas += [("hub/static", "hub/static")]
 
 a = Analysis(
