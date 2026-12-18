@@ -5,7 +5,7 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 datas, binaries, hiddenimports = [], [], []
 for pkg in ("onnx_asr", "supertonic", "av", "onnxruntime", "uvicorn", "websockets",
             "faster_whisper", "ctranslate2", "tokenizers", "cryptography",
-            "webview", "clr_loader", "pythonnet"):
+            "webview", "clr_loader", "pythonnet", "huggingface_hub", "hf_xet"):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b

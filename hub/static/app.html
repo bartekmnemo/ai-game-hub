@@ -148,6 +148,33 @@ details.dev summary::after { content: "›"; color: var(--dim); transition: tran
 details.dev[open] summary::after { transform: rotate(90deg); }
 .devgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .devgrid .btn { margin: 0; font-size: 13px; padding: 9px 10px; }
+/* ---------- kreator modeli ---------- */
+.modal.wide { width: min(760px, calc(100vw - 28px)); }
+.hwcard { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 14px 16px; border-radius: 14px; background: var(--bg2); border: 1px solid var(--line); font-size: 14px; margin-bottom: 14px; }
+.hwcard b { font-weight: 650; }
+.hwcard .dim { color: var(--dim); }
+.comp { display: grid; grid-template-columns: 28px 1fr auto; gap: 4px 12px; align-items: start; padding: 14px 4px; border-top: 1px solid var(--line); }
+.comp:first-of-type { border-top: 0; }
+.comp .st { font-size: 18px; line-height: 1.3; }
+.comp .st.y { color: var(--ok); } .comp .st.n { color: var(--warn); }
+.comp h4 { margin: 0; font-size: 15px; }
+.comp .what { margin: 2px 0 0; color: var(--dim); font-size: 13px; }
+.comp .cur { margin-top: 4px; color: var(--faint); font-size: 12px; overflow-wrap: anywhere; }
+.comp .rec { margin-top: 6px; font-size: 13px; }
+.comp .acts { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.comp .acts .btn { white-space: nowrap; }
+.comp .full { grid-column: 2 / 4; }
+.comp select { width: 100%; margin-top: 8px; padding: 9px 10px; border-radius: 10px; background: var(--bg2); color: var(--text); border: 1px solid var(--line2); font: inherit; font-size: 13.5px; }
+.bar { margin-top: 8px; height: 6px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--acc), var(--acc2)); transition: width .6s; }
+.bar.indet i { width: 35% !important; animation: indet 1.3s ease-in-out infinite; }
+@keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.jobmsg { margin-top: 4px; font-size: 12.5px; color: var(--dim); }
+.jobmsg.bad { color: var(--bad); }
+.setup-foot { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.setup-foot .note { color: var(--faint); font-size: 12.5px; flex: 1 1 260px; }
+.pill-sm { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 11.5px; background: rgba(109,139,255,.18); color: #c7d2fe; margin-left: 6px; vertical-align: 1px; }
+@media (max-width: 560px) { .comp { grid-template-columns: 24px 1fr; } .comp .acts { grid-column: 2; align-items: stretch; } .comp .full { grid-column: 2; } }
 .toast { position: fixed; z-index: 40; left: 50%; bottom: 26px; transform: translateX(-50%); padding: 11px 18px; border-radius: 12px;
   background: #1f2533; border: 1px solid var(--line2); box-shadow: var(--shadow); font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .toast.show { opacity: 1; }
@@ -183,7 +210,7 @@ details.dev[open] summary::after { transform: rotate(90deg); }
       <span id="banner-text">Przy pierwszym uruchomieniu trwa to kilkanaście sekund. Gry możesz już otwierać.</span>
       <div class="prog"><i id="banner-prog"></i></div>
     </div>
-    <button id="banner-btn" class="btn primary" type="button" hidden>Szukaj modeli</button>
+    <button id="banner-btn" class="btn primary" type="button" hidden>Przygotuj AI</button>
   </div>
   <div id="net-banner" class="banner warn" hidden>
     <div style="flex:1">
@@ -211,6 +238,19 @@ details.dev[open] summary::after { transform: rotate(90deg); }
     </ol>
   </div>
   <div class="urlrow"><code id="phone-url"></code><button id="copy-btn" class="btn" type="button">Kopiuj</button></div>
+</section>
+
+<section id="setup-modal" class="modal wide" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+  <button class="btn icon close" type="button" data-close aria-label="Zamknij">✕</button>
+  <h2 id="setup-title">Modele AI na tym komputerze</h2>
+  <p class="sub">Hub dobiera modele do Twojego sprzętu. Wszystko działa lokalnie — pobierasz tylko to, czego brakuje.</p>
+  <div id="setup-hw" class="hwcard">Sprawdzam sprzęt…</div>
+  <div id="setup-list"></div>
+  <div class="setup-foot">
+    <span id="setup-note" class="note"></span>
+    <button id="setup-scan" class="btn" type="button">Szukaj na dyskach</button>
+    <button id="setup-all" class="btn primary" type="button" hidden>Pobierz polecane</button>
+  </div>
 </section>
 
 <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="set-title">
@@ -242,7 +282,7 @@ details.dev[open] summary::after { transform: rotate(90deg); }
   <div class="sect">
     <h3>Stan AI</h3>
     <ul id="engines" class="engines"></ul>
-    <button id="scan-btn" class="btn" type="button" hidden>Szukaj modeli na dyskach</button>
+    <button id="setup-open" class="btn" type="button" hidden>Modele AI…</button>
     <div id="scan-msg" class="msg" hidden></div>
   </div>
 
@@ -481,13 +521,14 @@ function renderHealth() {
     if (!(e.stt && e.stt.ready)) missing.push('rozpoznawanie mowy');
     if (!(e.tts && e.tts.ready)) missing.push('głosy postaci');
     if (!(e.llm && e.llm.ready)) missing.push('model językowy (Ollama)');
-    const noModels = !(e.stt && e.stt.ready) || !(e.tts && e.tts.ready);
+    const needSetup = missing.length > 0 && local;
     $('banner-text').textContent = missing.length
-      ? `Nie działa: ${missing.join(', ')}.` + (noModels && local
-        ? (scan.status === 'done' ? ' Hub nie znalazł tych modeli na dyskach. Jeśli są w innym miejscu, kliknij Szukaj modeli albo wpisz ścieżki w config.local.yaml (Folder ustawień).' : ' Kliknij Szukaj modeli — Hub przejrzy dyski.')
+      ? `Nie działa: ${missing.join(', ')}.` + (needSetup
+        ? ' Kliknij Przygotuj AI — Hub podpowie modele dla Twojego komputera i pobierze tylko brakujące.'
         : ' Szczegóły: Ustawienia → Dla twórców → Folder logów.')
       : 'Model językowy jeszcze się rozgrzewa przy pierwszym zapytaniu.';
-    $('banner-btn').hidden = !(noModels && local);
+    $('banner-btn').hidden = !needSetup;
+    if (needSetup) maybeAutoSetup();
     $('banner-prog').style.width = '0';
   }
   renderEngines();
@@ -510,10 +551,8 @@ function renderEngines() {
     row('Model językowy', e.llm && e.llm.ready && e.llm.warm, e.llm && e.llm.model),
   );
   const scan = health.model_scan || {};
-  const sb = $('scan-btn');
   const sm = $('scan-msg');
-  sb.hidden = !(data && data.viewer_local);
-  sb.disabled = scan.status === 'running';
+  $('setup-open').hidden = !(data && data.viewer_local);
   sm.hidden = !scan.status || scan.status === 'idle';
   sm.className = 'msg' + (scan.status === 'error' ? ' bad' : '');
   sm.textContent = scan.status === 'running' ? 'Szukam na dyskach…'
@@ -528,8 +567,187 @@ async function startScan() {
   } catch { toast('Nie udało się rozpocząć szukania'); }
   await refreshHealth();
 }
-$('banner-btn').addEventListener('click', startScan);
-$('scan-btn').addEventListener('click', startScan);
+// ---- kreator modeli
+let setup = null;
+let setupTimer = 0;
+const gb = (x) => (x < 0.1 ? `${Math.max(1, Math.round(x * 1000))} MB` : `${(Math.round(x * 10) / 10).toLocaleString('pl-PL')} GB`);
+function bytesGb(b) { return gb(b / 1e9); }
+
+async function refreshSetup() {
+  clearTimeout(setupTimer);
+  try {
+    const r = await fetch('/api/setup', { cache: 'no-store' });
+    if (r.ok) setup = await r.json();
+  } catch { /* Hub chwilowo niedostępny */ }
+  renderSetup();
+  if ($('setup-modal').classList.contains('open')) {
+    const running = setup && (Object.values(setup.jobs || {}).some((j) => j.status === 'running')
+      || (setup.model_scan && setup.model_scan.status === 'running'));
+    setupTimer = setTimeout(refreshSetup, running ? 1000 : 4000);
+  }
+}
+
+function jobView(job) {
+  const wrap = el('div', 'full');
+  if (!job) return wrap;
+  if (job.status === 'running') {
+    const bar = el('div', 'bar' + (job.percent == null || job.percent < 1 ? ' indet' : ''));
+    const i = el('i'); i.style.width = `${job.percent || 0}%`; bar.append(i);
+    wrap.append(bar, el('div', 'jobmsg', `${job.message || 'Pobieram…'}${job.total_bytes ? ` · ${bytesGb(job.done_bytes)} z ${bytesGb(job.total_bytes)}` : ''}`));
+  } else if (job.status === 'error') {
+    wrap.append(el('div', 'jobmsg bad', job.message));
+  } else if (job.status === 'done') {
+    wrap.append(el('div', 'jobmsg', `✓ ${job.message}`));
+  }
+  return wrap;
+}
+
+async function postJson(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let j = {};
+  try { j = await r.json(); } catch { /* pusta odpowiedź */ }
+  if (!r.ok) throw new Error(j.detail || `HTTP ${r.status}`);
+  return j;
+}
+async function download(component, model) {
+  try {
+    const r = await postJson('/api/setup/download', model ? { component, model } : { component });
+    if (r.message) toast(r.message);
+  } catch (err) { toast(err.message); }
+  await refreshSetup();
+}
+async function ollamaAction(action) {
+  try { const r = await postJson('/api/setup/ollama', { action }); if (r.message) toast(r.message); }
+  catch (err) { toast(err.message); }
+  await refreshSetup();
+}
+
+function compRow(c) {
+  const row = el('div', 'comp');
+  const ok = c.status === 'ok';
+  row.append(el('div', `st ${ok ? 'y' : 'n'}`, ok ? '✓' : (c.optional ? '○' : '!')));
+  const mid = el('div');
+  const h = el('h4', '', c.title);
+  if (c.optional) h.append(el('span', 'pill-sm', 'opcjonalny'));
+  mid.append(h, el('p', 'what', c.what));
+  const job = setup.jobs && setup.jobs[c.id];
+  const running = job && job.status === 'running';
+  const acts = el('div', 'acts');
+  if (ok) {
+    mid.append(el('div', 'cur', `Masz: ${c.current || 'gotowe'}`));
+  } else if (c.id === 'llm' && c.status === 'no_ollama') {
+    mid.append(el('div', 'rec', 'Modele językowe działają w darmowym programie Ollama, którego jeszcze nie ma na tym komputerze.'));
+  } else if (c.id === 'llm' && c.status === 'ollama_off') {
+    mid.append(el('div', 'rec', 'Ollama jest zainstalowana, ale nie działa.'));
+  } else {
+    mid.append(el('div', 'rec', `Polecany: ${c.recommended.label} · ${gb(c.recommended.size_gb)}`));
+  }
+  if (c.id === 'llm' && c.status === 'no_ollama') {
+    const ojob = setup.jobs && setup.jobs.ollama;
+    const b = el('button', 'btn primary', ojob && ojob.status === 'running' ? 'Instaluję…' : 'Zainstaluj Ollamę');
+    b.type = 'button'; b.disabled = !!(ojob && ojob.status === 'running');
+    b.addEventListener('click', () => ollamaAction('install'));
+    const web = el('button', 'btn', 'Strona Ollamy');
+    web.type = 'button';
+    web.addEventListener('click', () => window.open('https://ollama.com/download', '_blank', 'noopener'));
+    acts.append(b, web);
+    row.append(mid, acts, jobView(ojob));
+    return row;
+  }
+  if (c.id === 'llm' && c.status === 'ollama_off') {
+    const b = el('button', 'btn primary', 'Uruchom Ollamę');
+    b.type = 'button';
+    b.addEventListener('click', () => ollamaAction('start'));
+    acts.append(b);
+    row.append(mid, acts);
+    return row;
+  }
+  if (c.id === 'llm') {
+    const sel = el('select');
+    sel.setAttribute('aria-label', 'Wybierz model językowy');
+    (c.choices || []).forEach((o) => {
+      const opt = el('option', '', `${o.name} — ${o.installed ? 'masz już' : gb(o.size_gb)}${o.recommended ? ' · polecany' : ''}${o.fits ? '' : ' · za duży dla tej karty'}`);
+      opt.value = o.name;
+      if ((ok && o.name === c.current) || (!ok && o.recommended)) opt.selected = true;
+      sel.append(opt);
+    });
+    if (ok && !(c.choices || []).some((o) => o.name === c.current)) {
+      const opt = el('option', '', `${c.current} — masz już`); opt.value = c.current; opt.selected = true; sel.prepend(opt);
+    }
+    const b = el('button', ok ? 'btn' : 'btn primary', '');
+    b.type = 'button';
+    const label = () => {
+      const o = (c.choices || []).find((x) => x.name === sel.value);
+      if (ok && sel.value === c.current) return 'Używany';
+      return o && !o.installed ? `Pobierz (${gb(o.size_gb)})` : 'Użyj';
+    };
+    b.textContent = running ? 'Pobieram…' : label();
+    b.disabled = running || (ok && sel.value === c.current);
+    sel.addEventListener('change', () => { b.textContent = label(); b.disabled = ok && sel.value === c.current; });
+    b.addEventListener('click', () => download('llm', sel.value));
+    acts.append(b);
+    const full = jobView(job);
+    full.prepend(sel);
+    row.append(mid, acts, full);
+    return row;
+  }
+  if (!ok) {
+    const b = el('button', c.optional ? 'btn' : 'btn primary', running ? 'Pobieram…' : `Pobierz (${gb(c.recommended.size_gb)})`);
+    b.type = 'button'; b.disabled = running;
+    b.addEventListener('click', () => download(c.id));
+    acts.append(b);
+  }
+  row.append(mid, acts, jobView(job));
+  return row;
+}
+
+function renderSetup() {
+  if (!setup) return;
+  const hw = setup.hardware || {};
+  const card = $('setup-hw');
+  card.replaceChildren();
+  const gpu = el('span');
+  gpu.append('🖥️ ', el('b', '', hw.gpu || 'Karta graficzna nieznana'));
+  if (hw.nvidia) gpu.append(el('span', 'dim', ` · ${gb(hw.vram_gb)} VRAM`));
+  else gpu.append(el('span', 'dim', ' · bez CUDA: modele językowe na procesorze'));
+  const ram = el('span', '', `🧠 ${gb(hw.ram_gb)} RAM`);
+  const disk = el('span', 'dim', `💾 Modele: ${setup.places.hf_cache} (wolne ${setup.places.hf_free_gb == null ? '?' : gb(setup.places.hf_free_gb)})`);
+  card.append(gpu, ram, disk);
+  $('setup-list').replaceChildren(...setup.components.map(compRow));
+  const missing = setup.components.filter((c) => c.status === 'missing' && !c.optional && !(setup.jobs[c.id] && setup.jobs[c.id].status === 'running'));
+  const total = missing.reduce((s, c) => s + (c.recommended.size_gb || 0), 0);
+  const all = $('setup-all');
+  all.hidden = missing.length < 2;
+  all.textContent = `Pobierz polecane (${gb(total)})`;
+  const scan = setup.model_scan || {};
+  $('setup-scan').disabled = scan.status === 'running';
+  $('setup-scan').textContent = scan.status === 'running' ? 'Szukam na dyskach…' : 'Szukaj na dyskach';
+  $('setup-note').textContent = setup.ready
+    ? 'Wszystko gotowe. Modele, które już masz, są używane tam, gdzie leżą — nic nie jest kopiowane.'
+    : 'Masz modele w innym folderze? Kliknij „Szukaj na dyskach” — Hub użyje ich na miejscu zamiast pobierać.';
+}
+
+function openSetup() {
+  closeLayers();
+  openLayer($('setup-modal'));
+  refreshSetup();
+}
+let autoSetupShown = false;
+function maybeAutoSetup() {
+  if (autoSetupShown || !(data && data.viewer_local)) return;
+  if (health && health.model_scan && health.model_scan.status === 'running') return;   // najpierw skan dysków
+  try { if (sessionStorage.getItem('aigh.setupShown')) return; sessionStorage.setItem('aigh.setupShown', '1'); } catch { /* ok */ }
+  autoSetupShown = true;
+  openSetup();
+}
+$('banner-btn').addEventListener('click', openSetup);
+$('setup-open').addEventListener('click', openSetup);
+$('setup-scan').addEventListener('click', async () => { await startScan(); refreshSetup(); });
+$('setup-all').addEventListener('click', async () => {
+  for (const c of setup.components.filter((x) => x.status === 'missing' && !x.optional)) {
+    await download(c.id, c.id === 'llm' ? c.recommended.name : undefined);
+  }
+});
 
 // ---- ustawienia
 function renderSettings() {

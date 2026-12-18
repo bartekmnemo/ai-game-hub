@@ -153,6 +153,24 @@ Przy pierwszym starcie wersja zainstalowana, jeśli nie widzi modeli mowy lub g�
 Wersja zainstalowana trzyma pliki każdego użytkownika w **`%LOCALAPPDATA%\AI Game Hub`** (`config.local.yaml`, `data\`, `logs\`, `games\`).
 Zmienna `AIGH_HOME` wymusza inny folder (testy, osobne profile).
 
+### Kreator modeli
+
+**⚙️ Ustawienia → Stan AI → Modele AI…** (otwiera się też sam, gdy czegoś brakuje) pokazuje kartę graficzną, VRAM, RAM
+i miejsce na dysku, a przy każdym składniku: co już masz i co jest polecane dla tego komputera.
+
+| Sprzęt (VRAM NVIDIA) | Model językowy (Ollama) | Rozpoznawanie mowy |
+|---|---|---|
+| ≥ 24 GB | `gemma4:26b` (18,7 GB) | Whisper large-v3-turbo na GPU (1,6 GB) |
+| 12–23 GB | `gemma4:12b-it-qat` (7,2 GB) | Whisper large-v3-turbo na GPU |
+| 8–11 GB | `gemma4:e4b-it-qat` (6,2 GB) | Parakeet int8 na CPU (0,7 GB) |
+| 6–7 GB | `gemma4:e2b` (4,6 GB) | Parakeet na CPU |
+| bez NVIDII | `gemma4:e2b` na CPU (≥ 16 GB RAM) albo `gemma3:1b` | Parakeet na CPU |
+
+Głosy: Supertonic 3 (0,4 GB, CPU). Zasady: model, który już jest na dysku albo w Ollamie, jest używany na miejscu —
+kreator **nigdy nie pobiera go drugi raz** i niczego nie kopiuje. Brakujące modele pobiera wyłącznie z oficjalnych źródeł bibliotek Huba
+do ich wspólnego miejsca: pamięci podręcznej Hugging Face (`HF_HOME`) i folderu modeli Ollamy (`OLLAMA_MODELS`).
+Gdy nie ma Ollamy, kreator instaluje ją przez `winget` (oficjalny pakiet `Ollama.Ollama`) albo otwiera ollama.com.
+
 ### Telefony a zapora Windows
 
 Hub sam sprawdza typ sieci (Prywatna / Publiczna) i reguły zapory. Gdy Windows blokuje telefony (np. ktoś kliknął „Anuluj” w okienku zapory),

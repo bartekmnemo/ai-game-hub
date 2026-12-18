@@ -6,7 +6,7 @@
 ; - wagi modeli NIE są w instalatorze: Hub czyta je z ich jedynego miejsca na dysku.
 
 #define AppName "AI Game Hub"
-#define AppVersion "1.1.0"
+#define AppVersion "1.2.0"
 #define AppExe "ai-game-hub.exe"
 #define PhonePort "8001"
 #define FwRule "AI Game Hub (telefony)"

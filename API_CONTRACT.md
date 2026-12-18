@@ -280,6 +280,15 @@ i tylko wtedy, gdy działa nasłuch dla telefonów (domyślnie `https://<IP-PC>:
 `GET /health` zwraca też `phones: {active, url, error}`.
 
 `GET /api/network[?refresh=1]` (tylko z komputera z Hubem, z zewnątrz `403`): `{"status": "ok|missing|blocked|unknown|checking", "category": "Public|Private|DomainAuthenticated", "category_pl", "public", "message", "lan_ip", "phones_active", "phone_port", "can_fix"}` — czy zapora Windows wpuści telefony.
+
+**Kreator modeli** (tylko z komputera z Hubem, z zewnątrz `403`):
+
+| Adres | Opis |
+|---|---|
+| `GET /api/setup` | `hardware` (GPU, VRAM, RAM), `places` (foldery modeli i wolne miejsce), `ollama` (zainstalowana, działa, modele), `components` (`llm`/`stt`/`tts`/`vad`: `status`, `current`, `recommended`, dla `llm` także `choices`), `ready`, `jobs` (postęp pobierania), `model_scan`. |
+| `POST /api/setup/download` | `{"component": "llm"\|"stt"\|"tts"\|"vad", "model"?: "gemma4:12b-it-qat"}` → `202 {"status": "running"}` albo `{"status": "done"}`, gdy model już jest (wtedy nic nie pobiera). `507` przy braku miejsca. |
+| `POST /api/setup/ollama` | `{"action": "start"\|"install"}` — uruchamia albo instaluje Ollamę (winget). |
+| `POST /api/models/scan` | Szuka brakujących modeli na dyskach w tle (tylko odczyt). |
 `qr` to lista wierszy ze znakami `0`/`1`. Przy `security.lan_only: true` adresy działają wyłącznie z sieci lokalnej.
 
 ### `POST /admin/shutdown`

@@ -94,6 +94,25 @@ check("naprawa: tylko sieć lokalna i TCP 8001", "-RemoteAddress LocalSubnet" in
 check("naprawa: apostrof w ścieżce jest bezpieczny", "'C:\\O''Brien\\hub.exe'" in fs)
 check("naprawa: usuwa tylko reguły blokujące", "$_.Action -eq 'Block'" in fs)
 
+# ---- kreator modeli: rekomendacje dla różnych komputerów
+from hub.modelsetup import PARAKEET, WHISPER_TURBO, llm_choices, recommend_llm, recommend_stt  # noqa: E402
+
+def hw(vram: float, ram: float = 32, nvidia: bool = True) -> dict:
+    return {"nvidia": nvidia, "vram_gb": vram, "ram_gb": ram}
+
+check("LLM: karta 16 GB (raportuje 15,9) -> Gemma 4 12B", recommend_llm(hw(15.9))[0] == "gemma4:12b-it-qat")
+check("LLM: karta 24 GB -> Gemma 4 26B", recommend_llm(hw(23.9))[0] == "gemma4:26b")
+check("LLM: karta 8 GB -> Gemma 4 E4B", recommend_llm(hw(7.8))[0] == "gemma4:e4b-it-qat")
+check("LLM: karta 6 GB -> Gemma 4 E2B", recommend_llm(hw(5.8))[0] == "gemma4:e2b")
+check("LLM: bez NVIDII, 16 GB RAM -> E2B na CPU", recommend_llm(hw(0, 16, False))[0] == "gemma4:e2b")
+check("LLM: bez NVIDII, 8 GB RAM -> Gemma 3 1B", recommend_llm(hw(0, 8, False))[0] == "gemma3:1b")
+check("STT: karta 16 GB -> Whisper turbo na GPU", recommend_stt(hw(15.9)) is WHISPER_TURBO)
+check("STT: karta 8 GB -> Parakeet na CPU (VRAM dla LLM)", recommend_stt(hw(7.8)) is PARAKEET)
+check("STT: bez NVIDII -> Parakeet", recommend_stt(hw(0, 16, False)) is PARAKEET)
+fits = {c["name"]: c["fits"] for c in llm_choices(hw(7.8))}
+check("wybór: 26B oznaczony jako za duży dla 8 GB", fits["gemma4:26b"] is False and fits["gemma4:e4b-it-qat"] is True)
+check("Parakeet: pobiera tylko wersję int8 (bez 4,7 GB)", PARAKEET.allow and all("fp16" not in a for a in PARAKEET.allow))
+
 # ---- kod parowania nie trafia do logów
 check("logi: api_key ukryty", redact('GET /games/x/?api_key=Tajny123&a=1 HTTP') == 'GET /games/x/?api_key=***&a=1 HTTP')
 check("logi: game_key ukryty", "Sekret" not in redact("wss://h/ws?game_key=Sekret"))

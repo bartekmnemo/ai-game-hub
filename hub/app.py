@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 
 from .api import games as games_api
 from .api import rest, ws
+from .api import setup as setup_api
 from .config import Settings, home_dir, save_model_paths
 from .discovery import SPECS, discover
 from .engines.llm import OllamaClient
@@ -66,16 +67,16 @@ def _scan_marker():
     return home_dir() / "data" / "model_scan.json"
 
 
-async def _rescan_models(state: HubState) -> None:
+async def _rescan_models(state: HubState, deep: bool = True) -> None:
     """Przeszukuje dyski (tylko odczyt) w poszukiwaniu brakujących modeli, zapisuje ich ścieżki
     w config.local.yaml i uruchamia silniki, które wcześniej nie wystartowały. Niczego nie kopiuje."""
     if state.model_scan.get("status") == "running":
         return
     t0 = time.time()
     state.model_scan = {"status": "running", "started_at": t0}
-    log.info("Szukam brakujących modeli na dyskach (tylko odczyt)…")
+    log.info("Szukam brakujących modeli%s (tylko odczyt)…", " na dyskach" if deep else "")
     try:
-        res = await asyncio.to_thread(discover, state.settings, True)
+        res = await asyncio.to_thread(discover, state.settings, deep)
         new = {k: v for k, v in res.items() if v.ok and not state.models[k].ok}
         if new:
             await asyncio.to_thread(save_model_paths, {SPECS[k][1]: v.path for k, v in new.items()})
@@ -92,6 +93,8 @@ async def _rescan_models(state: HubState) -> None:
     except Exception as e:
         log.exception("Szukanie modeli nie powiodło się")
         state.model_scan = {"status": "error", "error": str(e)}
+    if not deep:
+        return
     try:
         p = _scan_marker()
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -148,6 +151,7 @@ def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
         found = await asyncio.to_thread(state.games.scan, True)
         log.info("Gry: %d wykrytych%s", len(found), (" (" + ", ".join(found) + ")") if found else "")
         state.rescan = lambda: _rescan_models(state)
+        state.refresh_models = lambda: _rescan_models(state, deep=False)
         app.state.hub = state
         loader = asyncio.create_task(_load_engines(state))
         if tunnel or settings.tunnel.enabled:
@@ -157,6 +161,9 @@ def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
             yield
         finally:
             loader.cancel()
+            if state.setup is not None and getattr(state.setup, "ollama_proc", None) is not None:
+                from .ollama_proc import stop_ollama
+                stop_ollama(state.setup.ollama_proc)   # Ollama uruchomiona przez kreator
             if state.tunnel:
                 await state.tunnel.stop()
             await state.llm.close()
@@ -183,6 +190,7 @@ def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
         expose_headers=["X-TTS-ms", "X-Sample-Rate", "X-Voice-Id", "X-Audio-Duration-ms"])
     app.include_router(rest.router)
     app.include_router(games_api.router)
+    app.include_router(setup_api.router)
     app.include_router(rest.api)
     app.include_router(ws.router)
     return app
