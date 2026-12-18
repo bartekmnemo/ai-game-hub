@@ -3,13 +3,16 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import threading
 from typing import Any
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
+from pydantic import BaseModel
 
 from ..config import Settings, resource_dir
+from ..gameinstall import GameInstaller, InstallError, find_git, games_dir, install_git, source_for
 from ..games import Game, GameRegistry, media_type, qr_rows
 from ..security import is_external
 from ..tls import detect_lan_ipv4, phone_base_url
@@ -78,19 +81,115 @@ async def scan_models(request: Request) -> dict[str, Any]:
 
 
 @router.get("/api/games")
-async def list_games(request: Request) -> dict[str, Any]:
+async def list_games(request: Request, refresh: bool = False) -> dict[str, Any]:
     """Lista wykrytych gier. Dla przeglądarki na tym PC także adres i kod QR dla telefonu."""
     games = []
-    for g in registry(request).scan().values():
+    local = _is_local(request)
+    for g in registry(request).scan(force=refresh).values():
         item = g.public()
         info = connection_info(request, item["url"])
         item.update(phone_url=info["phone_url"], phone_url_plain=info["phone_url_plain"], qr=info["qr"])
+        src = source_for(g.folder) if local else None
+        item["source"] = {"repo": src["repo"], "url": src["url"]} if src else None
         games.append(item)
     lobby = connection_info(request, "/")
     return {"games": games, "lan": phone_base_url(request.app.state.hub.settings, request.app.state.hub.phones_active) is not None,
             "phone_mic_ok": lobby["phone_mic_ok"], "viewer_local": lobby["viewer_local"],
             "key_included": lobby["key_included"], "lobby_phone_url": lobby["phone_url"],
             "lobby_phone_url_plain": lobby["phone_url_plain"], "lobby_qr": lobby["qr"]}
+
+
+# ---------------------------------------------------------------- gry z GitHuba (tylko z tego komputera)
+def _is_local(request: Request) -> bool:
+    return not is_external(request.client.host if request.client else None, request.headers)
+
+
+def _local_only(request: Request) -> None:
+    if not _is_local(request):
+        raise HTTPException(403, "Dostępne tylko na komputerze z Hubem.")
+
+
+def _installer(request: Request) -> GameInstaller:
+    h = request.app.state.hub
+    if getattr(h, "installer", None) is None:
+        reg = registry(request)
+        h.installer = GameInstaller(lambda: {g.id: g.folder for g in reg.scan(force=True).values()})
+    return h.installer
+
+
+_GIT_JOB: dict[str, Any] = {"status": "idle", "message": ""}
+
+
+class InstallReq(BaseModel):
+    url: str
+
+
+@router.get("/api/games/installs")
+async def install_jobs(request: Request) -> dict[str, Any]:
+    _local_only(request)
+    return {"jobs": _installer(request).public_jobs(), "git": bool(find_git()), "git_install": dict(_GIT_JOB),
+            "games_dir": str(games_dir())}
+
+
+@router.post("/api/games/install", status_code=202)
+async def install_game(req: InstallReq, request: Request) -> dict[str, Any]:
+    _local_only(request)
+    try:
+        job = _installer(request).install(req.url[:500])
+    except InstallError as e:
+        raise HTTPException(400, str(e)) from e
+    return job.public()
+
+
+def _installed_game(request: Request, game_id: str) -> Game:
+    g = registry(request).scan(force=True).get(game_id)
+    if g is None:
+        raise HTTPException(404, "Nie ma takiej gry.")
+    return g
+
+
+@router.post("/api/games/{game_id}/update", status_code=202)
+async def update_game(game_id: str, request: Request) -> dict[str, Any]:
+    _local_only(request)
+    g = _installed_game(request, game_id)
+    try:
+        job = _installer(request).update(g.folder)
+    except InstallError as e:
+        raise HTTPException(400, str(e)) from e
+    return job.public()
+
+
+@router.delete("/api/games/{game_id}")
+async def remove_game(game_id: str, request: Request) -> dict[str, Any]:
+    _local_only(request)
+    g = _installed_game(request, game_id)
+    try:
+        await asyncio.to_thread(_installer(request).remove, g.folder)
+    except InstallError as e:
+        raise HTTPException(400, str(e)) from e
+    registry(request).scan(force=True)
+    return {"status": "done", "message": f"Usunięto „{g.name}”."}
+
+
+@router.post("/api/games/git/install", status_code=202)
+async def git_install(request: Request) -> dict[str, Any]:
+    """Instaluje Git (oficjalny pakiet winget Git.Git) - potrzebny do prywatnych gier."""
+    _local_only(request)
+    if find_git():
+        return {"status": "done", "message": "Git jest już zainstalowany."}
+    if _GIT_JOB["status"] == "running":
+        return dict(_GIT_JOB)
+    _GIT_JOB.update(status="running", message="Instaluję Git…")
+
+    def run() -> None:
+        try:
+            install_git(lambda m: _GIT_JOB.update(message=m))
+            _GIT_JOB["status"] = "done"
+        except Exception as e:   # noqa: BLE001
+            _GIT_JOB.update(status="error", message=str(e)[:300])
+
+    threading.Thread(target=run, name="git-install", daemon=True).start()
+    return dict(_GIT_JOB)
 
 
 @router.get("/api/games/{game_id}/info")

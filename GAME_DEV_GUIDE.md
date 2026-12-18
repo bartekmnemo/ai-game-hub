@@ -117,6 +117,8 @@ Zasady dla gry:
 
 5. **Miniaturka:** dodaj `thumbnail.jpg` (16:9, np. 960×540) do folderu podawanego przez Hub i wpisz `"thumbnail": "thumbnail.jpg"` w `game.json` — zrzut ekranu z gry sprawdza się najlepiej.
 
+6. **Instalacja z GitHuba:** gdy `game.json` leży w korzeniu repozytorium, gracz instaluje grę, wklejając link do repo w kafelek **+ Dodaj grę** (działa z publicznymi i prywatnymi repozytoriami). Hub nie podaje plików `.py`, `.bat`, `.exe`, kluczy ani folderu `.git`, więc skrypty startowe mogą zostać w repo.
+
 `GET /api/games` zwraca listę gier (`id`, `name`, `description`, `icon`, `url`, `thumbnail`). Oba adresy nie wymagają klucza API, bo nie dają dostępu do modeli.
 
 ## 4. Jak pisać prompty, `json_schema` i sędziego

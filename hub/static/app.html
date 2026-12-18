@@ -175,6 +175,31 @@ details.dev[open] summary::after { transform: rotate(90deg); }
 .setup-foot .note { color: var(--faint); font-size: 12.5px; flex: 1 1 260px; }
 .pill-sm { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 11.5px; background: rgba(109,139,255,.18); color: #c7d2fe; margin-left: 6px; vertical-align: 1px; }
 @media (max-width: 560px) { .comp { grid-template-columns: 24px 1fr; } .comp .acts { grid-column: 2; align-items: stretch; } .comp .full { grid-column: 2; } }
+/* ---------- dodawanie gier ---------- */
+.addtile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 260px; padding: 24px;
+  border-radius: var(--r); border: 2px dashed var(--line2); background: transparent; color: var(--dim); cursor: pointer; font: inherit; text-align: center;
+  transition: border-color .2s, color .2s, background .2s; }
+.addtile:hover, .addtile:focus-visible { border-color: rgba(109,139,255,.7); color: var(--text); background: rgba(109,139,255,.06); }
+.addtile .plus { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; color: #fff;
+  background: linear-gradient(135deg, var(--acc), var(--acc2)); }
+.addtile b { font-size: 17px; color: var(--text); }
+.addtile span { font-size: 13.5px; max-width: 300px; }
+.src { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12.5px; color: var(--faint); }
+.src button { padding: 0; border: 0; background: none; color: var(--dim); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.src button:hover { color: var(--text); } .src button.del:hover { color: var(--bad); }
+.src button:disabled { opacity: .5; cursor: default; text-decoration: none; }
+.inrow { display: flex; gap: 10px; }
+.inrow input { flex: 1; min-width: 0; padding: 12px 14px; border-radius: 12px; background: var(--bg2); color: var(--text); border: 1px solid var(--line2); font: inherit; font-size: 15px; }
+.inrow input:focus { outline: 2px solid rgba(109,139,255,.6); outline-offset: 1px; }
+.hint { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--line); font-size: 13.5px; color: var(--dim); }
+.hint b { color: var(--text); font-weight: 600; }
+.hint.warn { border-color: rgba(251,191,36,.3); background: rgba(251,191,36,.06); }
+.hint .btn { margin-top: 10px; }
+.jobs { margin-top: 14px; display: grid; gap: 10px; }
+.job { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); }
+.job b { font-size: 14px; }
+.add-foot { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; color: var(--faint); font-size: 12.5px; }
+.empty .btn.primary { margin-top: 16px; padding: 12px 20px; font-size: 15px; }
 .toast { position: fixed; z-index: 40; left: 50%; bottom: 26px; transform: translateX(-50%); padding: 11px 18px; border-radius: 12px;
   background: #1f2533; border: 1px solid var(--line2); box-shadow: var(--shadow); font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .toast.show { opacity: 1; }
@@ -253,6 +278,30 @@ details.dev[open] summary::after { transform: rotate(90deg); }
   </div>
 </section>
 
+<section id="add-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="add-title">
+  <button class="btn icon close" type="button" data-close aria-label="Zamknij">✕</button>
+  <h2 id="add-title">Dodaj grę z GitHuba</h2>
+  <p class="sub">Wklej link do repozytorium gry. Hub pobierze ją, sprawdzi i doda do biblioteki.</p>
+  <form id="add-form" class="inrow" autocomplete="off">
+    <input id="add-url" type="text" inputmode="url" spellcheck="false" placeholder="https://github.com/autor/gra" aria-label="Link do gry na GitHubie">
+    <button id="add-go" class="btn primary" type="submit">Zainstaluj</button>
+  </form>
+  <div id="add-jobs" class="jobs"></div>
+  <div id="add-git" class="hint warn" hidden>
+    <b>Gry prywatne wymagają programu Git.</b> Publiczne gry pobierzesz i bez niego.
+    <div><button id="git-install" class="btn" type="button">Zainstaluj Git</button> <span id="git-msg"></span></div>
+  </div>
+  <div class="hint">
+    <b>Prywatne repozytorium?</b> Przy pierwszym pobraniu Git otworzy okno logowania do GitHuba — zaloguj się kontem, które ma dostęp do gry.
+    Hub nie widzi ani nie zapisuje Twojego hasła.
+  </div>
+  <div class="hint"><b>Instaluj gry tylko od autorów, którym ufasz.</b> Gra działa w Hubie i korzysta z AI na tym komputerze.</div>
+  <div class="add-foot">
+    <span>Masz grę na dysku? Wrzuć jej folder do folderu gier.</span>
+    <button class="btn" type="button" data-folder="games">Folder gier</button>
+  </div>
+</section>
+
 <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="set-title">
   <header><h2 id="set-title">Ustawienia</h2><button class="btn icon" type="button" data-close aria-label="Zamknij">✕</button></header>
 
@@ -296,7 +345,7 @@ details.dev[open] summary::after { transform: rotate(90deg); }
         <button class="btn" type="button" data-folder="config">Folder ustawień</button>
         <button class="btn" type="button" data-folder="games">Folder gier</button>
       </div>
-      <p style="margin-top:12px">Gry dodajesz, wrzucając folder gry z plikiem <code>game.json</code> do <b>Folderu gier</b>.</p>
+      <p style="margin-top:12px">Gry dodajesz linkiem z GitHuba (kafelek <b>+ Dodaj grę</b>) albo wrzucając folder gry z plikiem <code>game.json</code> do <b>Folderu gier</b>.</p>
     </details>
   </div>
 </aside>
@@ -443,6 +492,7 @@ function gameCard(g) {
   }
   body.append(actions);
   if (g.version) body.append(el('div', 'ver', `wersja ${g.version}`));
+  if (g.source) body.append(sourceLine(g));
   card.append(cover, body);
   return card;
 }
@@ -453,21 +503,31 @@ function renderGames() {
   $('lead').textContent = data && !data.viewer_local
     ? 'Wybierz grę. AI działa na komputerze, do którego się połączyłeś.'
     : 'Wybierz grę. Całe AI działa na tym komputerze — bez internetu i bez chmury.';
+  const local = !!(data && data.viewer_local);
   if (!games.length) {
     const e = el('div', 'empty');
-    e.append(el('p', '', 'Nie ma jeszcze żadnej gry.'));
-    if (data && data.viewer_local) {
-      const p = el('p');
-      p.append('Wrzuć folder gry do ', el('code', '', 'games'), ' (Ustawienia → Dla twórców → Folder gier) albo dopisz jego lokalizację w ',
-        el('code', '', 'config.local.yaml'), ' (', el('code', '', 'games.dirs'), ').');
-      e.append(p);
+    e.append(el('p', '', local ? 'Nie masz jeszcze żadnej gry.' : 'Na komputerze z Hubem nie ma jeszcze żadnej gry.'));
+    if (local) {
+      e.append(el('p', '', 'Wklej link do gry z GitHuba — Hub sam ją pobierze i doda tutaj. Działa też z prywatnymi repozytoriami.'));
+      const b = el('button', 'btn primary', '+ Dodaj grę z GitHuba');
+      b.type = 'button';
+      b.addEventListener('click', openAdd);
+      e.append(b);
     }
     list.className = '';
     list.replaceChildren(e);
     return;
   }
   list.className = 'grid';
-  list.replaceChildren(...games.map(gameCard));
+  const cards = games.map(gameCard);
+  if (local) {
+    const t = el('button', 'addtile');
+    t.type = 'button';
+    t.append(el('div', 'plus', '+'), el('b', '', 'Dodaj grę'), el('span', '', 'Wklej link z GitHuba — publiczny albo prywatny.'));
+    t.addEventListener('click', openAdd);
+    cards.push(t);
+  }
+  list.replaceChildren(...cards);
 }
 
 function renderChrome() {
@@ -885,10 +945,109 @@ $('net-recheck').addEventListener('click', async (e) => {
   toast('Sprawdzone');
 });
 
-// ---- odświeżanie
-async function refreshGames() {
+// ---- gry z GitHuba
+let installs = null;
+let installTimer = 0;
+const seenDone = new Set();
+function sourceLine(g) {
+  const s = el('div', 'src');
+  s.append(el('span', '', `z GitHuba: ${g.source.repo}`));
+  const up = el('button', '', 'Aktualizuj');
+  up.type = 'button';
+  up.addEventListener('click', async () => {
+    up.disabled = true;
+    try { await postJson(`/api/games/${encodeURIComponent(g.id)}/update`, {}); toast('Sprawdzam nową wersję…'); pollInstalls(); }
+    catch (err) { toast(err.message); up.disabled = false; }
+  });
+  const del = el('button', 'del', 'Usuń');
+  del.type = 'button';
+  del.addEventListener('click', async () => {
+    if (!confirm(`Usunąć grę „${g.name}” z tego komputera?\n\nPliki gry zostaną skasowane. Możesz ją później zainstalować ponownie z GitHuba.`)) return;
+    del.disabled = true;
+    try {
+      const r = await fetch(`/api/games/${encodeURIComponent(g.id)}`, { method: 'DELETE' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.detail || `HTTP ${r.status}`);
+      toast(j.message || 'Usunięto');
+      await refreshGames(true);
+    } catch (err) { toast(err.message); del.disabled = false; }
+  });
+  s.append(up, del);
+  return s;
+}
+
+function renderInstalls() {
+  if (!installs) return;
+  const box = $('add-jobs');
+  const jobs = (installs.jobs || []).slice(-3).reverse();
+  box.replaceChildren(...jobs.map((j) => {
+    const d = el('div', 'job');
+    d.append(el('b', '', `${j.action === 'update' ? 'Aktualizacja' : 'Instalacja'}: ${j.repo}`));
+    if (j.status === 'running') {
+      const bar = el('div', 'bar' + (j.percent == null ? ' indet' : ''));
+      const i = el('i'); i.style.width = `${j.percent || 0}%`; bar.append(i);
+      d.append(bar, el('div', 'jobmsg', j.message));
+    } else d.append(el('div', j.status === 'error' ? 'jobmsg bad' : 'jobmsg', (j.status === 'done' ? '✓ ' : '') + j.message));
+    return d;
+  }));
+  $('add-git').hidden = installs.git;
+  const gi = installs.git_install || {};
+  $('git-install').disabled = gi.status === 'running';
+  $('git-msg').textContent = gi.message || '';
+  $('git-msg').className = gi.status === 'error' ? 'jobmsg bad' : 'jobmsg';
+  const running = (installs.jobs || []).some((j) => j.status === 'running');
+  $('add-go').disabled = false;
+  $('add-go').textContent = running ? 'Zainstaluj kolejną' : 'Zainstaluj';
+}
+
+async function pollInstalls() {
+  clearTimeout(installTimer);
   try {
-    const r = await fetch('/api/games', { cache: 'no-store', headers: authHeaders() });
+    const r = await fetch('/api/games/installs', { cache: 'no-store' });
+    if (r.ok) installs = await r.json();
+  } catch { /* chwilowo brak Huba */ }
+  renderInstalls();
+  let changed = false;
+  for (const j of (installs && installs.jobs) || []) {
+    if (j.status !== 'running' && !seenDone.has(j.id)) {
+      seenDone.add(j.id);
+      if (pollInstalls.started && j.status === 'done') { changed = true; toast(j.message); }
+    }
+  }
+  pollInstalls.started = true;
+  if (changed) await refreshGames(true);
+  const running = installs && ((installs.jobs || []).some((j) => j.status === 'running')
+    || (installs.git_install && installs.git_install.status === 'running'));
+  if (running || $('add-modal').classList.contains('open')) installTimer = setTimeout(pollInstalls, running ? 1000 : 4000);
+}
+
+function openAdd() {
+  closeLayers();
+  openLayer($('add-modal'));
+  setTimeout(() => $('add-url').focus(), 50);
+  pollInstalls();
+}
+$('add-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const url = $('add-url').value.trim();
+  if (!url) { $('add-url').focus(); return; }
+  $('add-go').disabled = true;
+  try {
+    await postJson('/api/games/install', { url });
+    $('add-url').value = '';
+  } catch (err) { toast(err.message); }
+  await pollInstalls();
+});
+$('git-install').addEventListener('click', async () => {
+  try { const r = await postJson('/api/games/git/install', {}); if (r.message) toast(r.message); }
+  catch (err) { toast(err.message); }
+  pollInstalls();
+});
+
+// ---- odświeżanie
+async function refreshGames(force = false) {
+  try {
+    const r = await fetch(force ? '/api/games?refresh=1' : '/api/games', { cache: 'no-store', headers: authHeaders() });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const text = await r.text();
     if (text !== lastGamesJson) {        // nowa gra albo zmiana adresu IP: nowe kody QR

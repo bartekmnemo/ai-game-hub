@@ -153,6 +153,18 @@ Przy pierwszym starcie wersja zainstalowana, jeśli nie widzi modeli mowy lub g�
 Wersja zainstalowana trzyma pliki każdego użytkownika w **`%LOCALAPPDATA%\AI Game Hub`** (`config.local.yaml`, `data\`, `logs\`, `games\`).
 Zmienna `AIGH_HOME` wymusza inny folder (testy, osobne profile).
 
+### Gry z GitHuba
+
+Kafelek **+ Dodaj grę** w bibliotece: wklej link do repozytorium (`https://github.com/autor/gra`), a Hub pobierze grę
+do swojego folderu gier, sprawdzi, czy to gra (`game.json` albo `index.html`), i doda ją do biblioteki. Na kafelku gry
+z GitHuba są **Aktualizuj** (pobiera najnowszą wersję) i **Usuń** (tylko gry zainstalowane przez Hub).
+
+- **Prywatne repozytoria** pobiera Git (`git clone --depth 1`). Logowanie do GitHuba obsługuje okno Menedżera poświadczeń
+  Gita — Hub nie widzi i nie zapisuje haseł ani tokenów. Brak Gita: przycisk **Zainstaluj Git** (oficjalny pakiet `Git.Git` z winget).
+- **Publiczne repozytoria** działają też bez Gita (archiwum ZIP z GitHuba).
+- Instaluj tylko gry od autorów, którym ufasz: gra działa w Hubie i korzysta z jego AI.
+- Źródła gier są zapisane w `data/game_sources.json` w folderze danych użytkownika.
+
 ### Kreator modeli
 
 **⚙️ Ustawienia → Stan AI → Modele AI…** (otwiera się też sam, gdy czegoś brakuje) pokazuje kartę graficzną, VRAM, RAM

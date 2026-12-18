@@ -113,6 +113,21 @@ fits = {c["name"]: c["fits"] for c in llm_choices(hw(7.8))}
 check("wybór: 26B oznaczony jako za duży dla 8 GB", fits["gemma4:26b"] is False and fits["gemma4:e4b-it-qat"] is True)
 check("Parakeet: pobiera tylko wersję int8 (bez 4,7 GB)", PARAKEET.allow and all("fp16" not in a for a in PARAKEET.allow))
 
+# ---- gry z GitHuba: rozpoznawanie linków
+from hub.gameinstall import InstallError, parse_repo  # noqa: E402
+
+for link in ["https://github.com/bartekmnemo/przekonaj-ai", "github.com/bartekmnemo/przekonaj-ai.git",
+             "https://github.com/bartekmnemo/przekonaj-ai/tree/main/web", "git@github.com:bartekmnemo/przekonaj-ai.git",
+             "bartekmnemo/przekonaj-ai", "  https://www.github.com/bartekmnemo/przekonaj-ai/  "]:
+    check(f"link: {link.strip()}", parse_repo(link) == ("bartekmnemo", "przekonaj-ai"))
+for bad in ["https://gitlab.com/a/b", "https://github.com/a", "https://github.com/../etc", "a/b; rm -rf", "--upload-pack=x/y",
+            "https://evil.com/github.com/a/b", ""]:
+    try:
+        parse_repo(bad)
+        check(f"odrzucony link: {bad!r}", False)
+    except InstallError:
+        check(f"odrzucony link: {bad!r}", True)
+
 # ---- kod parowania nie trafia do logów
 check("logi: api_key ukryty", redact('GET /games/x/?api_key=Tajny123&a=1 HTTP') == 'GET /games/x/?api_key=***&a=1 HTTP')
 check("logi: game_key ukryty", "Sekret" not in redact("wss://h/ws?game_key=Sekret"))
