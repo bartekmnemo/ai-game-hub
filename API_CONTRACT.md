@@ -6,8 +6,8 @@ Praktyczny poradnik krok po kroku z przykładami kodu i checklistą dla twórcó
 Hub to lokalny serwer AI: **STT** (polska mowa → tekst), **LLM** (Gemma 4 12B przez Ollamę), **pamięć** (SQLite) i **TTS** (tekst → głos).
 Nie zawiera żadnej logiki gier.
 
-- Adres lokalny: `http://127.0.0.1:8000` (gry PC / Sandbox 3D)
-- Domowe Wi-Fi (auto-HTTPS): `https://<IP-PC>:8000` (flaga `--lan` lub `start_wifi.bat`; certyfikat do pobrania z `GET /tls/cert.pem`)
+- Adres lokalny: `http://127.0.0.1:8000` (gry PC / Sandbox 3D; tylko ten komputer)
+- Telefony w domowym Wi-Fi (auto-HTTPS): `https://<IP-PC>:8001` — działa zawsze razem z adresem lokalnym (wyłącza go `--no-phones` albo `server.phones: false`; port: `server.phone_port`). Certyfikat do pobrania z `GET /tls/cert.pem`.
 - Przez internet: stały adres bramki Cloudflare Worker lub bezpośredni adres tunelu `https://<losowy>.trycloudflare.com`
 - Interaktywna dokumentacja API: `GET /docs`
 - Strona testowa: `GET /playground`
@@ -21,11 +21,12 @@ Nie zawiera żadnej logiki gier.
 | `127.0.0.1` (ta sama maszyna) | nie, chyba że `security.require_key_for_localhost: true` |
 | tunel Cloudflare / LAN | `X-API-Key: <security.api_key>` (albo `?api_key=...` w URL) |
 
-- Bez ustawionego `api_key` połączenia z zewnątrz dostają **403**.
+- **Kod parowania:** gdy `security.api_key` jest puste, Hub sam losuje klucz (`data/pairing_key.txt`) i używa go jako `api_key`. Kody QR z Huba zawierają go w `?api_key=`, a logi pokazują `api_key=***`.
+- Bez żadnego klucza połączenia z zewnątrz dostają **403**.
 - Ruch z tunelu rozpoznawany jest po nagłówkach `cf-connecting-ip`, `cf-ray` lub `x-forwarded-for`.
 - Przeglądarka nie wyśle własnego nagłówka w WebSocket, więc dla WS (i opcjonalnie REST) działa `?api_key=...` w URL. Playground automatycznie przekazuje `?api_key=` z paska adresu do wszystkich żądań REST i WS.
 - **Tryb tylko domowe Wi-Fi (`security.lan_only: true`):** odrzuca (`403`) wszelki ruch spoza `127.0.0.1` i sieci prywatnych LAN (`192.168.x.x`, `10.x.x.x`), a także żądania z nagłówkami proxy (`cf-connecting-ip`, `x-forwarded-for`).
-- **Ochrona `/playground`, `/docs` i `/openapi.json` (`restrict_docs_and_playground_externally: true`):** gdy ustawiony jest `api_key`, strony `/`, `/playground`, `/docs` i `/openapi.json` z zewnątrz wymagają klucza (`?api_key=...` albo nagłówek `X-API-Key`).
+- **Ochrona `/playground`, `/docs` i `/openapi.json` (`restrict_docs_and_playground_externally: true`):** gdy ustawiony jest `api_key`, strony `/playground`, `/docs` i `/openapi.json` z zewnątrz wymagają klucza (biblioteka gier `/` jest publiczna) (`?api_key=...` albo nagłówek `X-API-Key`).
 - **Ochrona `/health` (`redact_external_health: true`):** z zewnątrz bez poprawnego klucza `/health` zwraca tylko minimalny status (`status`, `uptime_s`, gotowość silników, listę głosów i `redacted: true`), ukrywając ścieżki dyskowe, RAM/GPU, listę modeli Ollamy i adres tunelu. Z localhosta lub z poprawnym kluczem zwraca pełne dane.
 - **CORS:** domyślnie przepuszcza `localhost`, `127.0.0.1` i `https://*.pages.dev`. W `config.local.yaml` zawęź regex wyłącznie do domeny swojej gry / Workera.
 - **Bramka Cloudflare Worker:** przy dostępie przez Workera proxy gra wysyła hasło pokoju w `X-Game-Key` (REST) lub `?game_key=` (WebSocket), a Worker dokleja prawdziwy `X-API-Key` po stronie serwera.
@@ -269,13 +270,14 @@ W testach wszystkie trzy tryby dały prawie identyczne werdykty.
 
 | Adres | Opis |
 |---|---|
-| `GET /games` | Strona z kaflami gier i kodami QR. |
+| `GET /` lub `GET /games` | Biblioteka gier z kodami QR (ta sama strona, co w oknie aplikacji). |
 | `GET /games/{id}/...` | Statyczne pliki gry (tylko odczyt; bez plików ukrytych, skryptów, kluczy i konfiguracji). |
 | `GET /api/games` | `{"games": [{"id", "name", "description", "icon", "version", "url", "thumbnail", "phone_url", "phone_url_plain", "qr"}], "lan", "phone_mic_ok", "key_included", ...}` |
 | `GET /api/games/{id}/info` | Dane połączenia jednej gry: `local_url`, `phone_url`, `phone_url_plain`, `key_included`, `phone_mic_ok`, `qr`, `hub: {running, scheme, status}`. |
 
 Adresy nie wymagają `X-API-Key`. Pola `phone_url`, `phone_url_plain` i `qr` są wypełnione tylko dla żądań z komputera z Hubem
-i tylko wtedy, gdy Hub słucha w sieci (`--lan` albo `server.host: 0.0.0.0`); w pozostałych przypadkach mają wartość `null`.
+i tylko wtedy, gdy działa nasłuch dla telefonów (domyślnie `https://<IP-PC>:8001`); w pozostałych przypadkach mają wartość `null`.
+`GET /health` zwraca też `phones: {active, url, error}`.
 `qr` to lista wierszy ze znakami `0`/`1`. Przy `security.lan_only: true` adresy działają wyłącznie z sieci lokalnej.
 
 ### `POST /admin/shutdown`

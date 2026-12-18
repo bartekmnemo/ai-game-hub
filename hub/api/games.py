@@ -1,7 +1,7 @@
-"""Gry serwowane przez Hub: /games (kafle + QR), /games/<id>/... (pliki gry), /api/games (lista)."""
+"""Gry serwowane przez Hub: / i /games (biblioteka gier), /games/<id>/... (pliki gry), /api/games (lista)."""
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
@@ -10,10 +10,9 @@ from fastapi.responses import FileResponse, RedirectResponse
 from ..config import Settings, resource_dir
 from ..games import Game, GameRegistry, media_type, qr_rows
 from ..security import is_external
-from ..tls import detect_lan_ipv4
+from ..tls import phone_base_url
 
 router = APIRouter()
-LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 NO_CACHE = {"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
 
 
@@ -25,26 +24,13 @@ def _scheme(settings: Settings) -> str:
     return "https" if settings.server.tls else "http"
 
 
-def lan_base(settings: Settings) -> Optional[str]:
-    """Adres Huba dla telefonu w Wi-Fi albo None, gdy Hub słucha tylko na tym komputerze.
-
-    IP jest wykrywane przy każdym wywołaniu, więc link i kod QR nadążają za zmianą adresu przez router.
-    """
-    host = settings.server.host
-    if host in LOOPBACK_HOSTS:
-        return None
-    ip = detect_lan_ipv4() if host in ("0.0.0.0", "", "::") else host
-    if not ip or ip.startswith("127."):
-        return None
-    return f"{_scheme(settings)}://{ip}:{settings.server.port}"
-
-
 def connection_info(request: Request, path: str) -> dict[str, Any]:
     """Adresy i kod QR dla podanej ścieżki (np. /games/moja-gra/). Hasło Wi-Fi trafia do linku tylko dla tego PC."""
     h = request.app.state.hub
     s: Settings = h.settings
     local = not is_external(request.client.host if request.client else None, request.headers)
-    base = lan_base(s)
+    # IP jest wykrywane przy każdym wywołaniu, więc link i kod QR nadążają za zmianą adresu przez router
+    base = phone_base_url(s, h.phones_active)
     plain = f"{base}{path}" if base else None
     phone_url, key_included = plain, False
     if plain and local and s.security.api_key:
@@ -58,9 +44,11 @@ def connection_info(request: Request, path: str) -> dict[str, Any]:
         "phone_url": phone_url if local else None,
         "phone_url_plain": plain if local else None,
         "key_included": key_included,
-        "phone_mic_ok": bool(base) and s.server.tls,   # mikrofon na telefonie wymaga HTTPS
+        "phone_mic_ok": bool(base) and base.startswith("https://"),   # mikrofon na telefonie wymaga HTTPS
         "qr": qr_rows(phone_url) if (phone_url and local) else None,
-        "hub": {"running": True, "scheme": _scheme(s), "status": status},
+        "viewer_local": local,
+        # "https" = gra działa też na telefonach (Przekonaj AI pokazuje wtedy kod QR bez ostrzeżenia)
+        "hub": {"running": True, "scheme": "https" if (h.phones_active or s.server.tls) else "http", "status": status},
     }
 
 
@@ -73,8 +61,9 @@ async def list_games(request: Request) -> dict[str, Any]:
         info = connection_info(request, item["url"])
         item.update(phone_url=info["phone_url"], phone_url_plain=info["phone_url_plain"], qr=info["qr"])
         games.append(item)
-    lobby = connection_info(request, "/games")
-    return {"games": games, "lan": lobby["phone_url_plain"] is not None, "phone_mic_ok": lobby["phone_mic_ok"],
+    lobby = connection_info(request, "/")
+    return {"games": games, "lan": phone_base_url(request.app.state.hub.settings, request.app.state.hub.phones_active) is not None,
+            "phone_mic_ok": lobby["phone_mic_ok"], "viewer_local": lobby["viewer_local"],
             "key_included": lobby["key_included"], "lobby_phone_url": lobby["phone_url"],
             "lobby_phone_url_plain": lobby["phone_url_plain"], "lobby_qr": lobby["qr"]}
 
@@ -88,9 +77,11 @@ async def game_info(game_id: str, request: Request) -> dict[str, Any]:
     return {**g.public(), **connection_info(request, f"/games/{g.id}/")}
 
 
+@router.get("/", include_in_schema=False)
 @router.get("/games", include_in_schema=False)
-async def games_page() -> FileResponse:
-    return FileResponse(resource_dir() / "hub" / "static" / "games.html", media_type="text/html", headers=NO_CACHE)
+async def library_page() -> FileResponse:
+    """Biblioteka gier - ekran główny aplikacji (w oknie Huba, w przeglądarce i na telefonie)."""
+    return FileResponse(resource_dir() / "hub" / "static" / "app.html", media_type="text/html", headers=NO_CACHE)
 
 
 def _game_or_404(request: Request, game_id: str) -> Game:

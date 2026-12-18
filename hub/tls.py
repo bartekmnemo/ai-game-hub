@@ -139,6 +139,20 @@ def ensure_tls_cert(
     return cert_path, key_path
 
 
+def phone_base_url(settings: Settings, phones_active: bool) -> Optional[str]:
+    """Adres Huba dla telefonu w Wi-Fi (IP wykrywane przy każdym wywołaniu) albo None, gdy telefony nie mają dostępu."""
+    srv = settings.server
+    if phones_active:
+        ip = detect_lan_ipv4()
+        return None if ip.startswith("127.") else f"https://{ip}:{srv.phone_port}"
+    if srv.host in ("127.0.0.1", "localhost", "::1"):
+        return None
+    ip = detect_lan_ipv4() if srv.host in ("0.0.0.0", "", "::") else srv.host
+    if not ip or ip.startswith("127."):
+        return None
+    return f"{'https' if srv.tls else 'http'}://{ip}:{srv.port}"
+
+
 def resolve_tls_files(settings: Settings) -> Optional[tuple[Path, Path]]:
     """Zwraca (cert_path, key_path) gdy włączono server.tls, albo None dla zwykłego HTTP."""
     srv = settings.server

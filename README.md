@@ -23,20 +23,27 @@ Na RTX 5070 Ti + i5-14600K od końca mowy gracza do pierwszego dźwięku NPC mij
 
 1. **Python 3.11–3.13** i **[Ollama](https://ollama.com)**. Pobierz model, np. `ollama pull gemma3:12b`, i wpisz jego nazwę w `config.local.yaml` → `llm.model` (wzór w `config.local.example.yaml`).
 2. **Modele mowy:** patrz [Modele](#modele) niżej. Hub sam je znajdzie.
-3. **Uruchom** `Uruchom_Hub.bat` (otwiera panel sterowania **ON/OFF** z auto-Ollamą i wyborem trybu Wi-Fi) albo `start_hub.bat` w trybie deweloperskim.
-4. Otwórz **http://127.0.0.1:8000/playground** (albo kliknij **Otwórz podgląd** w panelu sterowania).
+3. **Uruchom** `Uruchom_Hub.bat` (albo `ai-game-hub.exe`). Otwiera się okno **AI Game Hub**: Hub sam startuje razem z Ollamą, a po chwili widzisz bibliotekę gier. Zamknięcie okna wyłącza Huba.
+4. Kliknij **Graj** przy grze. Telefon dołącza przez **📱 Połącz telefon** (kod QR) — w tej samej sieci Wi-Fi.
 
 | Polecenie | Co robi |
 |---|---|
-| `ai-game-hub.exe` / `python -m hub --gui` | panel sterowania (ON/OFF, auto-Ollama + warmup LLM, hasło Wi-Fi, podgląd logów) |
+| `ai-game-hub.exe` / `python -m hub --gui` | okno aplikacji: biblioteka gier, kod QR dla telefonu, ustawienia (auto-Ollama + warmup LLM) |
 | `python -m hub` | start serwera w konsoli (do automatycznego startu Ollamy dodaj `--auto-ollama`) |
-| `python -m hub --lan` | tryb domowego Wi-Fi: nasłuch na `0.0.0.0` + lokalne auto-HTTPS (działa mikrofon na telefonie bez internetu) |
+| `python -m hub --no-phones` | bez nasłuchu dla telefonów (tylko ten komputer) |
+| `python -m hub --phone-port 8001` | port HTTPS dla telefonów (domyślnie `8001`) |
 | `python -m hub --tls` | włącza lokalne auto-HTTPS (samopodpisany certyfikat w `data/tls/`) |
 | `python -m hub --headless` | bez okna, logi w `logs\hub.log` (autostart) |
 | `python -m hub --tunnel` | tunel Cloudflare (wymaga `cloudflared` i `security.api_key`) |
 | `python -m hub models scan [--deep] [--save]` | pokazuje, które modele znalazł; `--save` zapisuje ścieżki do `config.local.yaml` |
 
-Dla szybkiego startu w domowym Wi-Fi jest też **`start_wifi.bat`** (odpala Ollamę i Huba z auto-HTTPS, a zamknięcie okna zatrzymuje wszystko).
+**Dwa adresy, zawsze naraz:** ten komputer używa `http://127.0.0.1:8000/` (tylko lokalnie), a telefony w tym samym Wi-Fi —
+`https://<IP-PC>:8001/` z lokalnym certyfikatem (mikrofon w przeglądarce telefonu wymaga HTTPS). Telefon łączy się **kodem parowania**:
+Hub losuje go sam przy pierwszym starcie (`data\pairing_key.txt`) i wkleja do kodu QR, więc nikt nic nie wpisuje.
+Nowy kod (odłącza wszystkie telefony) wygenerujesz w **⚙️ Ustawienia → Kod parowania**. Własny `security.api_key` w `config.local.yaml` ma pierwszeństwo.
+Klucz nie trafia do logów (`api_key=***`).
+
+`start_wifi.bat` uruchamia to samo w konsoli (z Ollamą), bez okna aplikacji.
 
 Z exe polecenia są te same: `ai-game-hub.exe --headless`, `ai-game-hub.exe models scan`.
 
@@ -93,7 +100,7 @@ W playgroundzie są gotowe profile do wypróbowania: 🏆 Punkty za dialog, 🚪
 
 Hub sam podaje gry przeglądarkowe, więc gra nie potrzebuje własnego serwera ani okna konsoli:
 
-- `/games` — strona z kaflami wykrytych gier i kodem QR dla telefonu (przycisk **Gry** w panelu Huba),
+- `/` (i `/games`) — biblioteka gier z kodami QR dla telefonu (to samo, co w oknie aplikacji),
 - `/games/<id>/` — sama gra, pod tym samym adresem, portem i certyfikatem co API Huba.
 
 Hub szuka gier w folderze `games/` obok siebie oraz w folderach z `games.dirs` (wpisz je w `config.local.yaml`):
@@ -126,7 +133,7 @@ Domyślna wartość jest w `config.yaml` → `llm.think` (`false`, czyli najszyb
 ```
 build_exe.bat   →   dist\ai-game-hub\   (~305 MB, bez wag modeli, bez PyTorcha i bez Pipera)
 ```
-Po zbudowaniu uruchom `dist\ai-game-hub\ai-game-hub.exe` (albo `Uruchom_Hub.bat` w folderze głównym): otwiera okienko sterowania z przyciskiem **Włącz/Wyłącz**, automatycznym startem Ollamy, rozgrzaniem LLM i trybem **Domowe Wi-Fi (auto-HTTPS)** (przy pierwszym uruchomieniu wybierasz lub losujesz hasło Wi-Fi).
+Po zbudowaniu uruchom `dist\ai-game-hub\ai-game-hub.exe` (albo `Uruchom_Hub.bat` w folderze głównym): otwiera okno aplikacji bez konsoli, sam startuje Ollamę, rozgrzewa LLM i od razu przyjmuje telefony z Wi-Fi. Okno wymaga WebView2 (jest w Windows 10/11).
 Folder `dist\ai-game-hub\` można przenieść w dowolne miejsce. `config.yaml`, `config.local.yaml`, `data\` i `logs\` leżą obok exe.
 
 ## Testy

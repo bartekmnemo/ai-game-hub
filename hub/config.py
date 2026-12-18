@@ -38,6 +38,8 @@ class ServerCfg(BaseModel):
     tls: bool = False
     tls_certfile: Optional[str] = None
     tls_keyfile: Optional[str] = None
+    phones: bool = True       # drugi nasłuch HTTPS w sieci Wi-Fi dla telefonów (mikrofon wymaga HTTPS)
+    phone_port: int = 8001
 
 
 class SecurityCfg(BaseModel):
@@ -173,6 +175,16 @@ def load_settings(path: Optional[Path] = None) -> Settings:
     if local.exists():
         data = _deep_merge(data, yaml.safe_load(local.read_text(encoding="utf-8")) or {})
     return Settings.model_validate(data)
+
+
+def save_local_settings(patch: dict, path: Optional[Path] = None) -> Path:
+    """Scala `patch` z config.local.yaml (np. {"server": {"phones": False}}) i zapisuje plik."""
+    p = path or local_config_path()
+    data = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}) if p.exists() else {}
+    data = _deep_merge(data, patch)
+    p.write_text("# Ustawienia tylko dla tego komputera - nadpisują config.yaml, nie trafiają do repozytorium.\n"
+                 + yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return p
 
 
 def save_model_paths(paths: dict[str, Optional[str]], path: Optional[Path] = None) -> Path:

@@ -15,6 +15,7 @@ av>=14.0                 # dekodowanie WebM/Opus/OGG/WAV, kodowanie OGG/MP3 w pa
 psutil>=5.9
 nvidia-ml-py>=12.0       # odczyt VRAM do /health
 segno>=1.6               # kody QR z adresem gry dla telefonu (czysty Python)
+pywebview>=5.3           # okno aplikacji (WebView2 w Windows 10/11)
 
 # testy / budowanie
 websockets>=12

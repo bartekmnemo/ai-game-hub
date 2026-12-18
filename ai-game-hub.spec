@@ -4,13 +4,15 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 datas, binaries, hiddenimports = [], [], []
 for pkg in ("onnx_asr", "supertonic", "av", "onnxruntime", "uvicorn", "websockets",
-            "faster_whisper", "ctranslate2", "tokenizers", "cryptography"):
+            "faster_whisper", "ctranslate2", "tokenizers", "cryptography",
+            "webview", "clr_loader", "pythonnet"):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b
     hiddenimports += h
 hiddenimports += collect_submodules("hub")
-hiddenimports += ["aiosqlite", "pynvml", "multipart", "python_multipart", "yaml", "psutil", "segno"]
+hiddenimports += ["aiosqlite", "pynvml", "multipart", "python_multipart", "yaml", "psutil", "segno", "clr", "webview.platforms.winforms",
+                  "webview.platforms.edgechromium"]
 datas += [("hub/static", "hub/static")]
 
 a = Analysis(
@@ -27,7 +29,7 @@ exe = EXE(
     pyz, a.scripts, [],
     exclude_binaries=True,
     name="ai-game-hub",
-    console=True,           # --headless ukrywa okno w czasie działania
+    console=False,          # aplikacja okienkowa: bez czarnej konsoli (logi w logs\hub.log)
     icon=None,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="ai-game-hub")

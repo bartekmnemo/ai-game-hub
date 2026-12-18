@@ -5,6 +5,8 @@ data/
 logs/
 build/
 dist/
+dist_next/
+build_next/
 *.spec.bak
 requirements.lock.txt
 config.local.yaml

@@ -90,9 +90,9 @@ Gdy gra działa w internecie (np. na **Cloudflare Pages**) i łączy się z Twoi
 
 Jeśli grasz z telefonu wyłącznie w swojej domowej sieci Wi-Fi:
 
-1. Uruchom Hub z flagą `--lan` (albo dwuklikiem w **`start_wifi.bat`**). Hub sam wykryje lokalne IP komputera (np. `192.168.1.50`) i wygeneruje lokalny certyfikat HTTPS w `data/tls/`.
-2. W `config.local.yaml` ustaw prosty `api_key` (np. `twoje-haslo-wifi` — albo wybierz go przy pierwszym uruchomieniu `ai-game-hub.exe`) oraz `lan_only: true` — nikt spoza Twojego Wi-Fi nie połączy się z Hubem.
-3. **Na telefonie (raz):** otwórz `https://<IP-PC>:8000/playground?api_key=<klucz>` i zaakceptuj lokalny certyfikat („Zaawansowane → Przejdź do witryny”), albo pobierz `https://<IP-PC>:8000/tls/cert.pem` i zainstaluj go jako zaufany certyfikat w telefonie (wtedy nawet osobne gry z `https://...` połączą się w tle bez ostrzeżeń).
+1. Nic nie musisz włączać: Hub zawsze słucha telefonów na `https://<IP-PC>:8001` (sam wykrywa IP komputera, np. `192.168.1.50`, i tworzy lokalny certyfikat w `data/tls/`). Komputer używa osobno `http://127.0.0.1:8000`.
+2. Klucz to automatyczny **kod parowania** (`data/pairing_key.txt`), wklejany do kodów QR. Ustaw `lan_only: true` — nikt spoza Twojego Wi-Fi nie połączy się z Hubem.
+3. **Na telefonie (raz):** zeskanuj kod z **📱 Połącz telefon** i zaakceptuj lokalny certyfikat („Zaawansowane → Przejdź do witryny”), albo pobierz `https://<IP-PC>:8001/tls/cert.pem` i zainstaluj go jako zaufany w telefonie (wtedy nawet osobne gry z `https://...` połączą się w tle bez ostrzeżeń).
 
 ---
 
@@ -102,7 +102,7 @@ Jeśli gra to statyczne pliki (HTML/JS/CSS), Hub poda je sam. Wystarczy folder g
 w `games/` obok Huba albo w folderze z `games.dirs` (README, sekcja „Gry w Hubie”). Co to daje:
 
 - gra i API mają **ten sam adres** (`location.origin`), więc nie ma CORS, drugiego portu ani drugiego certyfikatu do zaakceptowania na telefonie,
-- gracz niczego nie uruchamia osobno: wchodzi na `/games`, klika kafel albo skanuje kod QR.
+- gracz niczego nie uruchamia osobno: klika **Graj** w oknie AI Game Hub albo skanuje kod QR telefonem.
 
 Zasady dla gry:
 
@@ -112,7 +112,7 @@ Zasady dla gry:
    const underHub = /^\/games\/[^/]+\//.test(location.pathname);
    const hubUrl = underHub ? location.origin : (savedUrl || 'http://127.0.0.1:8000');
    ```
-3. **Hasło Wi-Fi:** kod QR prowadzi do `/games/<id>/?api_key=...`. Odczytaj `api_key` z adresu, zapamiętaj i usuń z paska adresu (`history.replaceState`).
+3. **Kod parowania:** kod QR prowadzi do `/games/<id>/?api_key=...`. Odczytaj `api_key` z adresu, zapamiętaj i usuń z paska adresu (`history.replaceState`).
 4. **Kod QR we własnym lobby (opcjonalnie):** `GET /api/games/<id>/info` zwraca `phone_url`, `phone_url_plain`, `key_included`, `phone_mic_ok` i `qr` (wiersze znaków `0`/`1`). Adres dla telefonu i kod dostaje tylko przeglądarka na komputerze z Hubem.
 
 5. **Miniaturka:** dodaj `thumbnail.jpg` (16:9, np. 960×540) do folderu podawanego przez Hub i wpisz `"thumbnail": "thumbnail.jpg"` w `game.json` — zrzut ekranu z gry sprawdza się najlepiej.

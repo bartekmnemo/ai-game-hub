@@ -23,7 +23,7 @@ from ..schemas import (ChronicleEntry, JudgeRequest, MoodUpdate, NpcStateUpdate,
                        TurnConfig)
 from ..security import has_valid_api_key, is_external, is_private_or_loopback, require_admin, require_api_key
 from ..state import HubState
-from ..tls import detect_lan_ipv4, resolve_tls_files
+from ..tls import ensure_tls_cert, phone_base_url, resolve_tls_files
 
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
 MAX_TTS_TEXT_CHARS = 4000
@@ -141,7 +141,8 @@ async def health(request: Request) -> dict[str, Any]:
         },
         "tunnel": {"enabled": h.tunnel is not None, "url": h.tunnel.url if h.tunnel else None,
                    "error": h.tunnel.error if h.tunnel else None},
-        "tls": {"enabled": bool(h.settings.server.tls), "lan_ip": detect_lan_ipv4() if h.settings.server.tls else None},
+        "tls": {"enabled": bool(h.settings.server.tls)},
+        "phones": {"active": h.phones_active, "url": phone_base_url(h.settings, h.phones_active), "error": h.phones_error},
         "errors": h.errors,
     }
 
@@ -152,7 +153,7 @@ async def tls_cert_download(request: Request) -> FileResponse:
     host = request.client.host if request.client else None
     if not is_private_or_loopback(host, request.headers):
         raise HTTPException(403, "Certyfikat dostępny wyłącznie w sieci lokalnej.")
-    files = resolve_tls_files(h.settings)
+    files = resolve_tls_files(h.settings) or (ensure_tls_cert() if h.phones_active else None)
     if not files or not files[0].exists():
         raise HTTPException(404, "Lokalny TLS nie jest włączony.")
     return FileResponse(files[0], media_type="application/x-pem-file", filename="ai-game-hub-cert.pem")
@@ -163,10 +164,6 @@ async def playground() -> FileResponse:
     return FileResponse(resource_dir() / "hub" / "static" / "playground.html", media_type="text/html")
 
 
-@router.get("/", include_in_schema=False)
-async def root() -> JSONResponse:
-    return JSONResponse({"name": "ai-game-hub", "health": "/health", "games": "/games", "playground": "/playground",
-                         "docs": "/docs"})
 
 
 # ---------------- STT ----------------

@@ -20,7 +20,7 @@ from .games import GameRegistry
 from .memory.store import MemoryStore
 from .security import external_docs_blocked, is_private_or_loopback
 from .state import HubState
-from .tls import detect_lan_ipv4
+from .tls import phone_base_url
 from .tunnel import Tunnel
 
 log = logging.getLogger("hub")
@@ -66,9 +66,9 @@ async def _load_engines(state: HubState) -> None:
     await asyncio.gather(load_stt(), load_tts(), warm_llm())
     state.loading = False
     scheme = "https" if s.server.tls else "http"
-    shown_host = detect_lan_ipv4() if (s.server.host in ("0.0.0.0", "") and s.server.tls) else s.server.host
-    log.info("Hub gotowy. Gry: %s://%s:%d/games | Playground: %s://%s:%d/playground",
-             scheme, shown_host, s.server.port, scheme, shown_host, s.server.port)
+    phone = phone_base_url(s, state.phones_active)
+    log.info("Hub gotowy. Na tym PC: %s://127.0.0.1:%d/%s", scheme, s.server.port,
+             f" | Telefony w Wi-Fi: {phone}/" if phone else " | Telefony: wyłączone")
 
 
 def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
@@ -102,7 +102,7 @@ def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
     app = FastAPI(title="ai-game-hub", version="1.0.0", lifespan=lifespan,
                   description="Lokalny serwer AI (STT + LLM + pamięć + TTS) dla gier. Zobacz API_CONTRACT.md.")
     sec = settings.security
-    _protected_docs_paths = {"/", "/playground", "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
+    _protected_docs_paths = {"/playground", "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
 
     @app.middleware("http")
     async def guard_external_docs(request: Request, call_next):

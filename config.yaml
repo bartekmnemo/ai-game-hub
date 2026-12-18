@@ -13,9 +13,11 @@ server:
   tls: false               # true lub --tls: lokalne auto-HTTPS (certyfikat dla mikrofonu w Wi-Fi)
   tls_certfile: null       # opcjonalnie własny certyfikat PEM (null = wygeneruj automatycznie w data/tls/)
   tls_keyfile: null
+  phones: true             # telefony w domowym Wi-Fi: osobny nasłuch HTTPS na phone_port (wyłącznik w ustawieniach aplikacji)
+  phone_port: 8001
 
 security:
-  api_key: null            # ustaw, aby wymagać X-API-Key od połączeń spoza 127.0.0.1 (LAN / tunel)
+  api_key: null            # null = automatyczny kod parowania (data/pairing_key.txt, trafia do kodu QR); wpisz własny, by go zastąpić
   require_key_for_localhost: false
   restrict_docs_and_playground_externally: true  # blokuje /playground i /docs z zewnątrz bez api_key
   redact_external_health: true                   # ukrywa ścieżki z dysku w /health dla ruchu z tunelu/LAN

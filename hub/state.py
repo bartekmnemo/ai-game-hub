@@ -30,3 +30,5 @@ class HubState:
     errors: dict[str, str] = field(default_factory=dict)
     started_at: float = field(default_factory=time.time)
     server: Any = None  # uvicorn.Server (do /admin/shutdown)
+    phones_active: bool = False          # działa nasłuch HTTPS dla telefonów (server.phone_port)
+    phones_error: Optional[str] = None
