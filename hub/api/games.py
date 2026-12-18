@@ -66,6 +66,17 @@ async def network(request: Request, refresh: bool = False) -> dict[str, Any]:
             "can_fix": sys.platform == "win32"}
 
 
+@router.post("/api/models/scan", status_code=202)
+async def scan_models(request: Request) -> dict[str, Any]:
+    """Szuka brakujących modeli na dyskach w tle (tylko odczyt). Tylko z komputera z Hubem."""
+    if is_external(request.client.host if request.client else None, request.headers):
+        raise HTTPException(403, "Dostępne tylko na komputerze z Hubem.")
+    h = request.app.state.hub
+    if h.model_scan.get("status") != "running":
+        h.scan_task = asyncio.create_task(h.rescan())
+    return {"status": "running"}
+
+
 @router.get("/api/games")
 async def list_games(request: Request) -> dict[str, Any]:
     """Lista wykrytych gier. Dla przeglądarki na tym PC także adres i kod QR dla telefonu."""

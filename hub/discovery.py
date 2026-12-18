@@ -229,6 +229,27 @@ def _deep_scan(marker: str, roots: list[Path], max_depth: int = 7) -> list[Path]
     return hits
 
 
+def _deep_scan_many(markers: dict[str, str], roots: list[Path], max_depth: int = 7) -> dict[str, list[Path]]:
+    """Jedno przejście po dyskach dla wielu znaczników naraz (zamiast osobnego skanu dla każdego modelu)."""
+    hits: dict[str, list[Path]] = {k: [] for k in markers}
+    for root in roots:
+        root_depth = len(root.parts)
+        for dirpath, dirnames, filenames in os.walk(root):
+            depth = len(Path(dirpath).parts) - root_depth
+            dirnames[:] = [d for d in dirnames if d.lower() not in SKIP_DIRS and depth < max_depth]
+            if not filenames:
+                continue
+            names = set(filenames)
+            for key, marker in markers.items():
+                if marker.startswith("*"):
+                    if any(f.endswith(marker[1:]) for f in filenames):
+                        hits[key].append(Path(dirpath))
+                elif marker in names:
+                    p = Path(dirpath)
+                    hits[key].append(p.parent if p.name == "onnx" else p)
+    return hits
+
+
 def default_deep_roots() -> list[Path]:
     roots = [Path.home()]
     local = os.environ.get("LOCALAPPDATA")
@@ -242,6 +263,32 @@ def default_deep_roots() -> list[Path]:
 
 
 def discover(settings: Settings, deep: bool = False) -> dict[str, ModelInfo]:
+    results = _discover(settings)
+    if deep:
+        missing = {k: SPECS[k][4] for k, v in results.items() if not v.ok}
+        if missing:
+            found = _deep_scan_many(missing, default_deep_roots())
+            for key, paths in found.items():
+                check = SPECS[key][2]
+                best = None
+                for path in paths:
+                    try:
+                        det = check(path)
+                    except OSError:
+                        det = None
+                    if det and (best is None or (key == "piper" and len(det.get("voices", [])) > len(best[1].get("voices", [])))):
+                        best = (path, det)
+                        if key != "piper":
+                            break
+                if best:
+                    info = results[key]
+                    info.path, info.ok, info.source, info.error = str(best[0]), True, "deep-scan", None
+                    info.size_mb = best[1].pop("size_mb", 0.0)
+                    info.details = best[1]
+    return results
+
+
+def _discover(settings: Settings) -> dict[str, ModelInfo]:
     results: dict[str, ModelInfo] = {}
     for key, (label, field_name, check, cands, marker) in SPECS.items():
         info = ModelInfo(key=key, label=label)
@@ -265,12 +312,6 @@ def discover(settings: Settings, deep: bool = False) -> dict[str, ModelInfo]:
                 best = (path, source, det)
             if key != "piper" or source == "config.yaml":
                 break
-        if best is None and deep:
-            for path in _deep_scan(marker, default_deep_roots()):
-                det = check(path)
-                if det:
-                    best = (path, "deep-scan", det)
-                    break
         if best:
             path, source, det = best
             info.path, info.ok, info.source = str(path), True, source

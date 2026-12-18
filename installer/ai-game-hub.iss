@@ -10,6 +10,10 @@
 #define AppExe "ai-game-hub.exe"
 #define PhonePort "8001"
 #define FwRule "AI Game Hub (telefony)"
+; Folder z gotowym exe; inny podasz tak: ISCC /DSourceDir=..\dist_next\ai-game-hub ai-game-hub.iss
+#ifndef SourceDir
+  #define SourceDir "..\dist\ai-game-hub"
+#endif
 
 [Setup]
 AppId={{6F1C2B7A-3D4E-4B8F-9A21-5C7D8E9F0A1B}
@@ -43,7 +47,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 ; Bez plików konkretnego komputera: ustawień, danych, logów, gier i znacznika wersji przenośnej.
-Source: "..\dist\ai-game-hub\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; \
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; \
   Excludes: "\config.local.yaml,\portable.txt,\data\*,\logs\*,\games\*,\_keep\*"
 
 [Icons]

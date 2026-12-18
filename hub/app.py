@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -11,8 +13,8 @@ from fastapi.responses import JSONResponse
 
 from .api import games as games_api
 from .api import rest, ws
-from .config import Settings
-from .discovery import discover
+from .config import Settings, home_dir, save_model_paths
+from .discovery import SPECS, discover
 from .engines.llm import OllamaClient
 from .engines.stt import SttEngine
 from .engines.tts import TtsEngine
@@ -27,32 +29,86 @@ from .tunnel import Tunnel
 log = logging.getLogger("hub")
 
 
-async def _load_engines(state: HubState) -> None:
+async def _load_stt(state: HubState) -> None:
     s, m = state.settings, state.models
+    whisper = m["whisper"].path if m["whisper"].ok else None
+    if not m["parakeet"].ok and not whisper:
+        state.errors["stt"] = "Nie znaleziono modelu rozpoznawania mowy (Whisper ani Parakeet)."
+        return
+    eng = SttEngine(s.stt, m["parakeet"].path if m["parakeet"].ok else None,
+                    m["silero_vad"].path if m["silero_vad"].ok else None, whisper)
+    try:
+        await asyncio.to_thread(eng.load)
+        state.stt = eng
+        state.errors.pop("stt", None)
+    except Exception as e:
+        log.exception("STT nie wystartował")
+        state.errors["stt"] = str(e)
+
+
+async def _load_tts(state: HubState) -> None:
+    s, m = state.settings, state.models
+    if not m["supertonic"].ok and not m["piper"].ok:
+        state.errors["tts"] = "Nie znaleziono modelu głosów (Supertonic ani Piper)."
+        return
+    eng = TtsEngine(s.tts, m["supertonic"].path if m["supertonic"].ok else None,
+                    m["piper"].path if m["piper"].ok else None)
+    try:
+        await asyncio.to_thread(eng.load)
+        state.tts = eng
+        state.errors.pop("tts", None)
+    except Exception as e:
+        log.exception("TTS nie wystartował")
+        state.errors["tts"] = str(e)
+
+
+def _scan_marker():
+    return home_dir() / "data" / "model_scan.json"
+
+
+async def _rescan_models(state: HubState) -> None:
+    """Przeszukuje dyski (tylko odczyt) w poszukiwaniu brakujących modeli, zapisuje ich ścieżki
+    w config.local.yaml i uruchamia silniki, które wcześniej nie wystartowały. Niczego nie kopiuje."""
+    if state.model_scan.get("status") == "running":
+        return
+    t0 = time.time()
+    state.model_scan = {"status": "running", "started_at": t0}
+    log.info("Szukam brakujących modeli na dyskach (tylko odczyt)…")
+    try:
+        res = await asyncio.to_thread(discover, state.settings, True)
+        new = {k: v for k, v in res.items() if v.ok and not state.models[k].ok}
+        if new:
+            await asyncio.to_thread(save_model_paths, {SPECS[k][1]: v.path for k, v in new.items()})
+            state.models.update(new)
+            for k, v in new.items():
+                log.info("Znaleziono model %-10s %s", k, v.path)
+        if state.stt is None and (state.models["whisper"].ok or state.models["parakeet"].ok):
+            await _load_stt(state)
+        if state.tts is None and (state.models["supertonic"].ok or state.models["piper"].ok):
+            await _load_tts(state)
+        missing = [k for k, v in state.models.items() if not v.ok]
+        state.model_scan = {"status": "done", "found": sorted(new), "missing": missing,
+                            "seconds": round(time.time() - t0, 1)}
+    except Exception as e:
+        log.exception("Szukanie modeli nie powiodło się")
+        state.model_scan = {"status": "error", "error": str(e)}
+    try:
+        p = _scan_marker()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({**state.model_scan, "at": time.time()}), encoding="utf-8")
+    except OSError:
+        pass
+    log.info("Szukanie modeli zakończone w %.0f s: %s", time.time() - t0, state.model_scan)
+
+
+async def _load_engines(state: HubState) -> None:
+    s = state.settings
 
     async def load_stt() -> None:
-        whisper = m["whisper"].path if m["whisper"].ok else None
-        if not m["parakeet"].ok and not whisper:
-            state.errors["stt"] = m["parakeet"].error or "Brak modelu Parakeet."
-            return
-        eng = SttEngine(s.stt, m["parakeet"].path if m["parakeet"].ok else None,
-                        m["silero_vad"].path if m["silero_vad"].ok else None, whisper)
-        try:
-            await asyncio.to_thread(eng.load)
-            state.stt = eng
-        except Exception as e:
-            log.exception("STT nie wystartował")
-            state.errors["stt"] = str(e)
+        await _load_stt(state)
 
     async def load_tts() -> None:
-        eng = TtsEngine(s.tts, m["supertonic"].path if m["supertonic"].ok else None,
-                        m["piper"].path if m["piper"].ok else None)
-        try:
-            await asyncio.to_thread(eng.load)
-            state.tts = eng
-        except Exception as e:
-            log.exception("TTS nie wystartował")
-            state.errors["tts"] = str(e)
+        await _load_tts(state)
 
     async def warm_llm() -> None:
         if not s.llm.warmup:
@@ -66,6 +122,9 @@ async def _load_engines(state: HubState) -> None:
 
     await asyncio.gather(load_stt(), load_tts(), warm_llm())
     state.loading = False
+    # Pierwsze uruchomienie (np. po instalacji): brak modeli mowy/głosu -> raz przeszukaj dyski w tle.
+    if (state.stt is None or state.tts is None) and not _scan_marker().exists():
+        state.scan_task = asyncio.create_task(_rescan_models(state))   # referencja: zadanie nie zniknie w GC
     scheme = "https" if s.server.tls else "http"
     phone = phone_base_url(s, state.phones_active)
     log.info("Hub gotowy. Na tym PC: %s://127.0.0.1:%d/%s", scheme, s.server.port,
@@ -88,6 +147,7 @@ def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
         state.net.refresh(detect_lan_ipv4())   # w tle: typ sieci i zapora (telefony)
         found = await asyncio.to_thread(state.games.scan, True)
         log.info("Gry: %d wykrytych%s", len(found), (" (" + ", ".join(found) + ")") if found else "")
+        state.rescan = lambda: _rescan_models(state)
         app.state.hub = state
         loader = asyncio.create_task(_load_engines(state))
         if tunnel or settings.tunnel.enabled:

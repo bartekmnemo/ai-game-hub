@@ -144,6 +144,7 @@ async def health(request: Request) -> dict[str, Any]:
         "tls": {"enabled": bool(h.settings.server.tls)},
         "phones": {"active": h.phones_active, "url": phone_base_url(h.settings, h.phones_active), "error": h.phones_error},
         "errors": h.errors,
+        "model_scan": h.model_scan,
     }
 
 

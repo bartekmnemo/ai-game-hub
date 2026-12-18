@@ -27,6 +27,8 @@ class HubState:
     tunnel: Optional["Tunnel"] = None
     games: Any = None   # GameRegistry (gry serwowane pod /games/<id>/)
     net: Any = None     # NetMonitor (typ sieci Windows i zapora - czy telefony dotrą do Huba)
+    model_scan: dict = field(default_factory=lambda: {"status": "idle"})   # szukanie modeli na dyskach
+    rescan: Any = None  # async () -> None: szuka brakujących modeli i uruchamia brakujące silniki
     loading: bool = True
     errors: dict[str, str] = field(default_factory=dict)
     started_at: float = field(default_factory=time.time)

@@ -183,6 +183,7 @@ details.dev[open] summary::after { transform: rotate(90deg); }
       <span id="banner-text">Przy pierwszym uruchomieniu trwa to kilkanaście sekund. Gry możesz już otwierać.</span>
       <div class="prog"><i id="banner-prog"></i></div>
     </div>
+    <button id="banner-btn" class="btn primary" type="button" hidden>Szukaj modeli</button>
   </div>
   <div id="net-banner" class="banner warn" hidden>
     <div style="flex:1">
@@ -241,6 +242,8 @@ details.dev[open] summary::after { transform: rotate(90deg); }
   <div class="sect">
     <h3>Stan AI</h3>
     <ul id="engines" class="engines"></ul>
+    <button id="scan-btn" class="btn" type="button" hidden>Szukaj modeli na dyskach</button>
+    <div id="scan-msg" class="msg" hidden></div>
   </div>
 
   <div class="sect">
@@ -449,6 +452,18 @@ function renderHealth() {
   const e = health.engines || {};
   const parts = [e.stt && e.stt.ready, e.tts && e.tts.ready, e.llm && e.llm.ready && e.llm.warm];
   const done = parts.filter(Boolean).length;
+  const scan = health.model_scan || {};
+  const local = !!(data && data.viewer_local);
+  $('banner-btn').hidden = true;
+  if (scan.status === 'running') {
+    setStatus('warn', 'Szukam modeli…');
+    b.hidden = false; b.classList.remove('bad');
+    $('banner-title').textContent = 'Szukam modeli AI na dyskach…';
+    $('banner-text').textContent = 'Pierwsze uruchomienie: Hub przegląda dyski (tylko odczyt, niczego nie kopiuje). To może potrwać kilka minut — potem głosy i mowa włączą się same.';
+    $('banner-prog').style.width = `${Math.max(8, (done / 3) * 100)}%`;
+    renderEngines();
+    return;
+  }
   if (health.status === 'ok') {
     setStatus('ok', 'AI gotowe');
     b.hidden = true;
@@ -466,9 +481,13 @@ function renderHealth() {
     if (!(e.stt && e.stt.ready)) missing.push('rozpoznawanie mowy');
     if (!(e.tts && e.tts.ready)) missing.push('głosy postaci');
     if (!(e.llm && e.llm.ready)) missing.push('model językowy (Ollama)');
+    const noModels = !(e.stt && e.stt.ready) || !(e.tts && e.tts.ready);
     $('banner-text').textContent = missing.length
-      ? `Nie działa: ${missing.join(', ')}. Szczegóły: Ustawienia → Dla twórców → Folder logów.`
+      ? `Nie działa: ${missing.join(', ')}.` + (noModels && local
+        ? (scan.status === 'done' ? ' Hub nie znalazł tych modeli na dyskach. Jeśli są w innym miejscu, kliknij Szukaj modeli albo wpisz ścieżki w config.local.yaml (Folder ustawień).' : ' Kliknij Szukaj modeli — Hub przejrzy dyski.')
+        : ' Szczegóły: Ustawienia → Dla twórców → Folder logów.')
       : 'Model językowy jeszcze się rozgrzewa przy pierwszym zapytaniu.';
+    $('banner-btn').hidden = !(noModels && local);
     $('banner-prog').style.width = '0';
   }
   renderEngines();
@@ -486,11 +505,31 @@ function renderEngines() {
     return li;
   };
   ul.replaceChildren(
-    row('Rozpoznawanie mowy', e.stt && e.stt.ready, e.stt && e.stt.engine),
-    row('Głosy postaci', e.tts && e.tts.ready, e.tts && e.tts.engine),
+    row('Rozpoznawanie mowy', e.stt && e.stt.ready, e.stt && (e.stt.ready ? e.stt.engine : 'brak modelu')),
+    row('Głosy postaci', e.tts && e.tts.ready, e.tts && (e.tts.ready ? e.tts.engine : 'brak modelu')),
     row('Model językowy', e.llm && e.llm.ready && e.llm.warm, e.llm && e.llm.model),
   );
+  const scan = health.model_scan || {};
+  const sb = $('scan-btn');
+  const sm = $('scan-msg');
+  sb.hidden = !(data && data.viewer_local);
+  sb.disabled = scan.status === 'running';
+  sm.hidden = !scan.status || scan.status === 'idle';
+  sm.className = 'msg' + (scan.status === 'error' ? ' bad' : '');
+  sm.textContent = scan.status === 'running' ? 'Szukam na dyskach…'
+    : scan.status === 'error' ? `Błąd szukania: ${scan.error || ''}`
+    : scan.status === 'done' ? (scan.found && scan.found.length ? `Znaleziono: ${scan.found.join(', ')}.` : 'Nie znaleziono nowych modeli.') : '';
 }
+async function startScan() {
+  try {
+    const r = await fetch('/api/models/scan', { method: 'POST' });
+    if (!r.ok) throw new Error();
+    toast('Szukam modeli na dyskach…');
+  } catch { toast('Nie udało się rozpocząć szukania'); }
+  await refreshHealth();
+}
+$('banner-btn').addEventListener('click', startScan);
+$('scan-btn').addEventListener('click', startScan);
 
 // ---- ustawienia
 function renderSettings() {
@@ -659,7 +698,11 @@ async function refreshHealth() {
   await refreshAppInfo();
   await Promise.all([refreshGames(), refreshHealth()]);
   setInterval(refreshGames, 8000);
-  const tick = async () => { const s = await refreshHealth(); setTimeout(tick, s === 'starting' ? 1500 : 6000); };
+  const tick = async () => {
+    const s = await refreshHealth();
+    const scanning = health && health.model_scan && health.model_scan.status === 'running';
+    setTimeout(tick, s === 'starting' || scanning ? 1500 : 6000);
+  };
   setTimeout(tick, 1500);
   refreshNet(false);
 })();

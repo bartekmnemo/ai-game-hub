@@ -148,6 +148,8 @@ Wymaga darmowego [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget inst
 - dodaje regułę zapory **„AI Game Hub (telefony)”**: TCP `8001`, tylko z sieci lokalnej — telefony łączą się bez okienek Windows; odinstalowanie ją usuwa,
 - nie zawiera ustawień, danych ani wag modeli tego komputera.
 
+Przy pierwszym starcie wersja zainstalowana, jeśli nie widzi modeli mowy lub głosu, **sama raz przeszukuje dyski** (tylko odczyt, ok. minuty), zapisuje znalezione ścieżki w swoim `config.local.yaml` i włącza brakujące silniki. Ponowne szukanie: **⚙️ Ustawienia → Stan AI → Szukaj modeli na dyskach** (`POST /api/models/scan`).
+
 Wersja zainstalowana trzyma pliki każdego użytkownika w **`%LOCALAPPDATA%\AI Game Hub`** (`config.local.yaml`, `data\`, `logs\`, `games\`).
 Zmienna `AIGH_HOME` wymusza inny folder (testy, osobne profile).
 
