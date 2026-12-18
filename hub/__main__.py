@@ -15,9 +15,9 @@ import sys
 
 
 def _setup_logging(level: str, headless: bool) -> None:
-    from .config import base_dir
+    from .config import home_dir
 
-    log_dir = base_dir() / "logs"
+    log_dir = home_dir() / "logs"
     log_dir.mkdir(exist_ok=True)
     handlers: list[logging.Handler] = [
         logging.handlers.RotatingFileHandler(log_dir / "hub.log", maxBytes=5_000_000, backupCount=3, encoding="utf-8")]

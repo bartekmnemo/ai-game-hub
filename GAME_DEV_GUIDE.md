@@ -99,7 +99,7 @@ Jeśli grasz z telefonu wyłącznie w swojej domowej sieci Wi-Fi:
 ## 3b. Gra podawana przez Hub (`/games/<id>/`) — najprostsza droga
 
 Jeśli gra to statyczne pliki (HTML/JS/CSS), Hub poda je sam. Wystarczy folder gry z plikiem `game.json`
-w `games/` obok Huba albo w folderze z `games.dirs` (README, sekcja „Gry w Hubie”). Co to daje:
+w folderze gier Huba (Ustawienia → Dla twórców → Folder gier), w `games/` obok exe albo w folderze z `games.dirs` (README, sekcja „Gry w Hubie”). Co to daje:
 
 - gra i API mają **ten sam adres** (`location.origin`), więc nie ma CORS, drugiego portu ani drugiego certyfikatu do zaakceptowania na telefonie,
 - gracz niczego nie uruchamia osobno: klika **Graj** w oknie AI Game Hub albo skanuje kod QR telefonem.

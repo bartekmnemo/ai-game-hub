@@ -1,6 +1,8 @@
 """Gry serwowane przez Hub: / i /games (biblioteka gier), /games/<id>/... (pliki gry), /api/games (lista)."""
 from __future__ import annotations
 
+import asyncio
+import sys
 from typing import Any
 from urllib.parse import quote
 
@@ -10,7 +12,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from ..config import Settings, resource_dir
 from ..games import Game, GameRegistry, media_type, qr_rows
 from ..security import is_external
-from ..tls import phone_base_url
+from ..tls import detect_lan_ipv4, phone_base_url
 
 router = APIRouter()
 NO_CACHE = {"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
@@ -50,6 +52,18 @@ def connection_info(request: Request, path: str) -> dict[str, Any]:
         # "https" = gra działa też na telefonach (Przekonaj AI pokazuje wtedy kod QR bez ostrzeżenia)
         "hub": {"running": True, "scheme": "https" if (h.phones_active or s.server.tls) else "http", "status": status},
     }
+
+
+@router.get("/api/network")
+async def network(request: Request, refresh: bool = False) -> dict[str, Any]:
+    """Czy telefony dotrą do Huba: typ sieci Windows i zapora. Tylko dla przeglądarki na tym komputerze."""
+    if is_external(request.client.host if request.client else None, request.headers):
+        raise HTTPException(403, "Dostępne tylko na komputerze z Hubem.")
+    h = request.app.state.hub
+    lan = detect_lan_ipv4()
+    res = await asyncio.to_thread(h.net.refresh, lan, wait=True) if refresh else h.net.result
+    return {**res, "lan_ip": lan, "phones_active": h.phones_active, "phone_port": h.settings.server.phone_port,
+            "can_fix": sys.platform == "win32"}
 
 
 @router.get("/api/games")

@@ -1,6 +1,7 @@
 """Konfiguracja Huba: config.yaml -> modele Pydantic."""
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -17,6 +18,34 @@ def base_dir() -> Path:
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent.parent
+
+
+APP_DIR_NAME = "AI Game Hub"
+
+
+def is_portable() -> bool:
+    """Wersja przenośna trzyma dane obok exe: plik portable.txt albo folder data/ z wcześniejszych wersji."""
+    root = base_dir()
+    return (root / "portable.txt").exists() or (root / "data").is_dir()
+
+
+def home_dir() -> Path:
+    """Folder na pliki tego użytkownika: data/, logs/, config.local.yaml i games/.
+
+    - AIGH_HOME (zmienna środowiskowa) - wymuszony folder (testy, kilka profili),
+    - tryb deweloperski i wersja przenośna - folder aplikacji (jak dotąd),
+    - wersja zainstalowana (np. w Program Files) - %LOCALAPPDATA%\\AI Game Hub.
+    """
+    forced = os.environ.get("AIGH_HOME")
+    if forced:
+        p = Path(forced)
+    elif not getattr(sys, "frozen", False) or is_portable():
+        p = base_dir()
+    else:
+        local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        p = Path(local) / APP_DIR_NAME
+    p.mkdir(parents=True, exist_ok=True)
+    return p
 
 
 def resource_dir() -> Path:
@@ -149,7 +178,7 @@ class Settings(BaseModel):
 
     def db_file(self) -> Path:
         p = Path(self.memory.db_path)
-        return p if p.is_absolute() else base_dir() / p
+        return p if p.is_absolute() else home_dir() / p
 
 
 def config_path() -> Path:
@@ -158,7 +187,7 @@ def config_path() -> Path:
 
 def local_config_path() -> Path:
     """Nadpisania dla tego komputera (ścieżki modeli, rdzenie CPU...). Nie trafia do repozytorium."""
-    return base_dir() / "config.local.yaml"
+    return home_dir() / "config.local.yaml"
 
 
 def _deep_merge(base: dict, over: dict) -> dict:
@@ -171,7 +200,7 @@ def _deep_merge(base: dict, over: dict) -> dict:
 def load_settings(path: Optional[Path] = None) -> Settings:
     p = path or config_path()
     data = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}) if p.exists() else {}
-    local = p.with_name("config.local.yaml")
+    local = p.with_name("config.local.yaml") if path else local_config_path()
     if local.exists():
         data = _deep_merge(data, yaml.safe_load(local.read_text(encoding="utf-8")) or {})
     return Settings.model_validate(data)

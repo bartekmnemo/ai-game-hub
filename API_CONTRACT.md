@@ -278,6 +278,8 @@ W testach wszystkie trzy tryby dały prawie identyczne werdykty.
 Adresy nie wymagają `X-API-Key`. Pola `phone_url`, `phone_url_plain` i `qr` są wypełnione tylko dla żądań z komputera z Hubem
 i tylko wtedy, gdy działa nasłuch dla telefonów (domyślnie `https://<IP-PC>:8001`); w pozostałych przypadkach mają wartość `null`.
 `GET /health` zwraca też `phones: {active, url, error}`.
+
+`GET /api/network[?refresh=1]` (tylko z komputera z Hubem, z zewnątrz `403`): `{"status": "ok|missing|blocked|unknown|checking", "category": "Public|Private|DomainAuthenticated", "category_pl", "public", "message", "lan_ip", "phones_active", "phone_port", "can_fix"}` — czy zapora Windows wpuści telefony.
 `qr` to lista wierszy ze znakami `0`/`1`. Przy `security.lan_only: true` adresy działają wyłącznie z sieci lokalnej.
 
 ### `POST /admin/shutdown`

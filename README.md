@@ -103,7 +103,7 @@ Hub sam podaje gry przeglądarkowe, więc gra nie potrzebuje własnego serwera a
 - `/` (i `/games`) — biblioteka gier z kodami QR dla telefonu (to samo, co w oknie aplikacji),
 - `/games/<id>/` — sama gra, pod tym samym adresem, portem i certyfikatem co API Huba.
 
-Hub szuka gier w folderze `games/` obok siebie oraz w folderach z `games.dirs` (wpisz je w `config.local.yaml`):
+Hub szuka gier w swoim folderze gier (**⚙️ Ustawienia → Dla twórców → Folder gier**), w `games/` obok exe oraz w folderach z `games.dirs` (wpisz je w `config.local.yaml`):
 
 ```yaml
 games:
@@ -134,7 +134,28 @@ Domyślna wartość jest w `config.yaml` → `llm.think` (`false`, czyli najszyb
 build_exe.bat   →   dist\ai-game-hub\   (~305 MB, bez wag modeli, bez PyTorcha i bez Pipera)
 ```
 Po zbudowaniu uruchom `dist\ai-game-hub\ai-game-hub.exe` (albo `Uruchom_Hub.bat` w folderze głównym): otwiera okno aplikacji bez konsoli, sam startuje Ollamę, rozgrzewa LLM i od razu przyjmuje telefony z Wi-Fi. Okno wymaga WebView2 (jest w Windows 10/11).
-Folder `dist\ai-game-hub\` można przenieść w dowolne miejsce. `config.yaml`, `config.local.yaml`, `data\` i `logs\` leżą obok exe.
+Folder `dist\ai-game-hub\` to **wersja przenośna** (plik `portable.txt`): można ją przenieść w dowolne miejsce, a `config.local.yaml`, `data\`, `logs\` i `games\` leżą obok exe.
+
+### Instalator
+
+```
+build_exe.bat  →  build_installer.bat  →  dist_installer\AI-Game-Hub-Setup-<wersja>.exe
+```
+
+Wymaga darmowego [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`). Instalator:
+
+- instaluje do `Program Files` (raz pyta o zgodę administratora) i dodaje skróty w menu Start i na pulpicie,
+- dodaje regułę zapory **„AI Game Hub (telefony)”**: TCP `8001`, tylko z sieci lokalnej — telefony łączą się bez okienek Windows; odinstalowanie ją usuwa,
+- nie zawiera ustawień, danych ani wag modeli tego komputera.
+
+Wersja zainstalowana trzyma pliki każdego użytkownika w **`%LOCALAPPDATA%\AI Game Hub`** (`config.local.yaml`, `data\`, `logs\`, `games\`).
+Zmienna `AIGH_HOME` wymusza inny folder (testy, osobne profile).
+
+### Telefony a zapora Windows
+
+Hub sam sprawdza typ sieci (Prywatna / Publiczna) i reguły zapory. Gdy Windows blokuje telefony (np. ktoś kliknął „Anuluj” w okienku zapory),
+w bibliotece pojawia się pasek z przyciskiem **Napraw**: po zgodzie administratora Hub usuwa swoje reguły blokujące i dodaje regułę tylko dla sieci lokalnej.
+Szczegóły: **⚙️ Ustawienia → Sieć i zapora**.
 
 ## Testy
 
@@ -143,7 +164,12 @@ Folder `dist\ai-game-hub\` można przenieść w dowolne miejsce. `config.yaml`, 
 .venv\Scripts\python.exe tests\judge_test.py               # gracze, punkty, sędzia
 .venv\Scripts\python.exe tests\scenario_test.py            # próby oszukania AI, emocje, otwarty świat z 12 NPC
 ```
-Wszystkie wymagają działającego Huba (`--url http://127.0.0.1:8000`).
+Wszystkie wymagają działającego Huba (`--url http://127.0.0.1:8000`). Bez Huba działają:
+
+```
+.venv\Scripts\python.exe tests\games_test.py              # wykrywanie gier i blokada niebezpiecznych plików
+.venv\Scripts\python.exe tests\platform_test.py           # folder danych, ocena zapory, ukrywanie kodu w logach
+```
 
 ## Wskazówki wydajności
 

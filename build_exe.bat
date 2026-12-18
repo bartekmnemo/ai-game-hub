@@ -15,5 +15,7 @@ copy /Y LICENSE "dist\ai-game-hub\LICENSE.txt" >nul
 copy /Y THIRD_PARTY.md "dist\ai-game-hub\THIRD_PARTY.md" >nul
 copy /Y config.local.example.yaml "dist\ai-game-hub\config.local.example.yaml" >nul
 if exist config.local.yaml copy /Y config.local.yaml "dist\ai-game-hub\config.local.yaml" >nul
+:: Wersja przenosna: dane, logi i ustawienia obok exe (instalator pomija ten plik i trzyma je w %%LOCALAPPDATA%%)
+echo Wersja przenosna - dane obok exe. Usun ten plik, aby trzymac je w %%LOCALAPPDATA%%\AI Game Hub.> "dist\ai-game-hub\portable.txt"
 echo.
 echo Gotowe: dist\ai-game-hub\ai-game-hub.exe

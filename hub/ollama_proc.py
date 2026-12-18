@@ -11,7 +11,7 @@ from typing import Optional
 
 import httpx
 
-from .config import base_dir
+from .config import home_dir
 
 
 def find_ollama_exe() -> Optional[str]:
@@ -41,7 +41,7 @@ def start_ollama(ollama_url: str = "http://127.0.0.1:11434", wait_s: float = 10.
     if not exe:
         return False, None, "Nie znaleziono ollama.exe. Zainstaluj Ollamę z https://ollama.com."
 
-    log_dir = base_dir() / "logs"
+    log_dir = home_dir() / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     log_f = open(log_dir / "ollama.log", "a", encoding="utf-8", errors="replace")
 

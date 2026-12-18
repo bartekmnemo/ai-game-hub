@@ -65,6 +65,8 @@ main { max-width: 1280px; margin: 0 auto; padding: clamp(22px, 4vw, 40px) clamp(
 .banner .prog i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--acc), var(--acc2)); transition: width .5s; }
 .banner.bad { background: rgba(248,113,113,.08); border-color: rgba(248,113,113,.3); }
 .banner.bad .spin { display: none; }
+.banner.warn { background: rgba(251,191,36,.07); border-color: rgba(251,191,36,.3); align-items: center; }
+.banner .btn.primary { flex: none; padding: 11px 18px; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 22px; }
 .game { position: relative; display: flex; flex-direction: column; border-radius: var(--r); overflow: hidden; background: var(--card);
@@ -182,6 +184,13 @@ details.dev[open] summary::after { transform: rotate(90deg); }
       <div class="prog"><i id="banner-prog"></i></div>
     </div>
   </div>
+  <div id="net-banner" class="banner warn" hidden>
+    <div style="flex:1">
+      <b id="net-title">Telefony mogą się nie połączyć</b>
+      <span id="net-text"></span>
+    </div>
+    <button id="net-fix" class="btn primary" type="button" hidden>Napraw</button>
+  </div>
   <div id="list" class="grid" aria-live="polite"></div>
 </main>
 
@@ -221,6 +230,14 @@ details.dev[open] summary::after { transform: rotate(90deg); }
     <div id="pair-msg" class="msg" hidden></div>
   </div>
 
+  <div class="sect" id="net-sect">
+    <h3>Sieć i zapora</h3>
+    <p id="net-desc">Sprawdzam sieć…</p>
+    <div id="net-msg" class="msg" hidden></div>
+    <button id="net-recheck" class="btn" type="button">Sprawdź ponownie</button>
+    <button id="net-fix2" class="btn" type="button" hidden>Napraw zaporę</button>
+  </div>
+
   <div class="sect">
     <h3>Stan AI</h3>
     <ul id="engines" class="engines"></ul>
@@ -234,8 +251,9 @@ details.dev[open] summary::after { transform: rotate(90deg); }
         <button class="btn" type="button" data-page="/docs">Dokumentacja API</button>
         <button class="btn" type="button" data-folder="logs">Folder logów</button>
         <button class="btn" type="button" data-folder="config">Folder ustawień</button>
+        <button class="btn" type="button" data-folder="games">Folder gier</button>
       </div>
-      <p style="margin-top:12px">Gry dodajesz, wrzucając folder gry z plikiem <code>game.json</code> do folderu <code>games</code> obok aplikacji.</p>
+      <p style="margin-top:12px">Gry dodajesz, wrzucając folder gry z plikiem <code>game.json</code> do <b>Folderu gier</b>.</p>
     </details>
   </div>
 </aside>
@@ -397,7 +415,7 @@ function renderGames() {
     e.append(el('p', '', 'Nie ma jeszcze żadnej gry.'));
     if (data && data.viewer_local) {
       const p = el('p');
-      p.append('Wrzuć folder gry do ', el('code', '', 'games'), ' obok aplikacji albo dopisz jego lokalizację w ',
+      p.append('Wrzuć folder gry do ', el('code', '', 'games'), ' (Ustawienia → Dla twórców → Folder gier) albo dopisz jego lokalizację w ',
         el('code', '', 'config.local.yaml'), ' (', el('code', '', 'games.dirs'), ').');
       e.append(p);
     }
@@ -499,6 +517,7 @@ function renderSettings() {
     ? 'Używasz własnego klucza z config.local.yaml (security.api_key), więc kod parowania jest wyłączony.'
     : 'Telefony łączą się kodem zapisanym w kodzie QR. Nowy kod odłącza wszystkie telefony — trzeba będzie zeskanować QR ponownie.';
   document.querySelectorAll('[data-folder]').forEach((b) => { b.hidden = !desk; });
+  renderNet();
 }
 
 async function refreshAppInfo() {
@@ -549,6 +568,66 @@ document.querySelectorAll('[data-folder]').forEach((b) => b.addEventListener('cl
   if (desk) { try { await desk.open_folder(b.dataset.folder); } catch { toast('Nie udało się otworzyć folderu'); } }
 }));
 
+// ---- sieć i zapora (czy telefony dotrą do komputera)
+let net = null;
+function renderNet() {
+  const local = !!(data && data.viewer_local);
+  const b = $('net-banner');
+  const bad = !!(net && net.phones_active && (net.status === 'blocked' || net.status === 'missing'));
+  const canFix = !!(desk && net && net.can_fix && desk.fix_firewall);
+  b.hidden = !(local && bad);
+  if (bad) {
+    $('net-title').textContent = net.status === 'blocked' ? 'Zapora Windows blokuje telefony' : 'Telefony mogą się nie połączyć';
+    $('net-text').textContent = net.message + (canFix
+      ? ' Kliknij Napraw i potwierdź w okienku Windows — Hub wpuści tylko urządzenia z Twojej sieci.'
+      : ' Otwórz aplikację AI Game Hub na komputerze i kliknij tam Napraw.');
+  }
+  $('net-fix').hidden = !canFix;
+  $('net-fix2').hidden = !(canFix && bad);
+  const desc = $('net-desc');
+  const m = $('net-msg');
+  if (!net || net.status === 'checking') { desc.textContent = 'Sprawdzam sieć…'; m.hidden = true; return; }
+  desc.textContent = net.category_pl
+    ? `Sieć tego komputera: ${net.category_pl}${net.public ? ' (Windows traktuje ją jak sieć w kawiarni — to normalne w wielu domach)' : ''}.`
+    : 'Nie udało się ustalić sieci tego komputera.';
+  m.hidden = false;
+  m.className = net.status === 'ok' ? 'msg ok' : (bad ? 'msg bad' : 'msg');
+  m.textContent = net.message;
+}
+let netTimer = 0;
+async function refreshNet(force) {
+  clearTimeout(netTimer);
+  if (data && data.viewer_local) {
+    try {
+      const r = await fetch(`/api/network${force ? '?refresh=1' : ''}`, { cache: 'no-store' });
+      if (r.ok) net = await r.json();
+    } catch { /* Hub niedostępny - pokaże to pasek stanu AI */ }
+    renderNet();
+  }
+  const wait = !net || net.status === 'checking' ? 2500 : (net.status === 'ok' ? 60000 : 15000);
+  netTimer = setTimeout(() => refreshNet(!!net && net.status !== 'checking'), wait);
+}
+async function fixFirewall(btn) {
+  if (!desk) return;
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Potwierdź w okienku Windows…';
+  try {
+    const r = await desk.fix_firewall();
+    toast(r.message);
+  } catch { toast('Nie udało się naprawić zapory'); }
+  btn.disabled = false; btn.textContent = label;
+  await refreshNet(true);
+}
+$('net-fix').addEventListener('click', (e) => fixFirewall(e.currentTarget));
+$('net-fix2').addEventListener('click', (e) => fixFirewall(e.currentTarget));
+$('net-recheck').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  await refreshNet(true);
+  btn.disabled = false;
+  toast('Sprawdzone');
+});
+
 // ---- odświeżanie
 async function refreshGames() {
   try {
@@ -582,6 +661,7 @@ async function refreshHealth() {
   setInterval(refreshGames, 8000);
   const tick = async () => { const s = await refreshHealth(); setTimeout(tick, s === 'starting' ? 1500 : 6000); };
   setTimeout(tick, 1500);
+  refreshNet(false);
 })();
 </script>
 </body>

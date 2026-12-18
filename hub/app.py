@@ -18,9 +18,10 @@ from .engines.stt import SttEngine
 from .engines.tts import TtsEngine
 from .games import GameRegistry
 from .memory.store import MemoryStore
+from .netcheck import NetMonitor
 from .security import external_docs_blocked, is_private_or_loopback
 from .state import HubState
-from .tls import phone_base_url
+from .tls import detect_lan_ipv4, phone_base_url
 from .tunnel import Tunnel
 
 log = logging.getLogger("hub")
@@ -83,6 +84,8 @@ def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
         state = HubState(settings=settings, models=models, memory=memory, llm=OllamaClient(settings.llm))
         state.server = getattr(app.state, "server", None)
         state.games = GameRegistry(settings)
+        state.net = NetMonitor()
+        state.net.refresh(detect_lan_ipv4())   # w tle: typ sieci i zapora (telefony)
         found = await asyncio.to_thread(state.games.scan, True)
         log.info("Gry: %d wykrytych%s", len(found), (" (" + ", ".join(found) + ")") if found else "")
         app.state.hub = state

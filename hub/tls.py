@@ -9,7 +9,7 @@ import socket
 from pathlib import Path
 from typing import Optional
 
-from .config import Settings, base_dir
+from .config import Settings, home_dir
 
 log = logging.getLogger("hub.tls")
 
@@ -39,7 +39,7 @@ def ensure_tls_cert(
     extra_dns: Optional[list[str]] = None,
 ) -> tuple[Path, Path]:
     """Tworzy lub zwraca lokalny samopodpisany certyfikat TLS (cert.pem, key.pem) dla HTTPS w Wi-Fi."""
-    tls_dir = cert_dir or (base_dir() / "data" / "tls")
+    tls_dir = cert_dir or (home_dir() / "data" / "tls")
     tls_dir.mkdir(parents=True, exist_ok=True)
     cert_path = tls_dir / "cert.pem"
     key_path = tls_dir / "key.pem"
@@ -161,8 +161,8 @@ def resolve_tls_files(settings: Settings) -> Optional[tuple[Path, Path]]:
     if srv.tls_certfile and srv.tls_keyfile:
         cp, kp = Path(srv.tls_certfile), Path(srv.tls_keyfile)
         if not cp.is_absolute():
-            cp = base_dir() / cp
+            cp = home_dir() / cp
         if not kp.is_absolute():
-            kp = base_dir() / kp
+            kp = home_dir() / kp
         return cp, kp
     return ensure_tls_cert()

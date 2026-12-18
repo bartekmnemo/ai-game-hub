@@ -11,14 +11,14 @@ import re
 import secrets
 from pathlib import Path
 
-from .config import Settings, base_dir
+from .config import Settings, home_dir
 
 log = logging.getLogger("hub.pairing")
 _KEY_RE = re.compile(r"((?:api_key|game_key)=)[^&\s\"']+", re.IGNORECASE)
 
 
 def pairing_key_path() -> Path:
-    return base_dir() / "data" / "pairing_key.txt"
+    return home_dir() / "data" / "pairing_key.txt"
 
 
 def _new_key() -> str:

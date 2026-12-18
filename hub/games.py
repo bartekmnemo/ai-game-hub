@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from .config import Settings, base_dir
+from .config import Settings, base_dir, home_dir
 
 log = logging.getLogger("hub.games")
 
@@ -71,11 +71,11 @@ def slugify(text: str) -> str:
 
 
 def game_roots(settings: Settings) -> list[Path]:
-    """Folder games/ obok Huba oraz foldery z games.dirs w configu."""
-    roots = [base_dir() / "games"]
+    """Folder games/ użytkownika, games/ obok Huba oraz foldery z games.dirs w configu."""
+    roots = [home_dir() / "games", base_dir() / "games"]
     for d in settings.games.dirs:
         p = Path(d)
-        roots.append(p if p.is_absolute() else base_dir() / p)
+        roots.append(p if p.is_absolute() else home_dir() / p)
     out: list[Path] = []
     for r in roots:
         if r.is_dir() and r not in out:

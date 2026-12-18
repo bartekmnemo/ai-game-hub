@@ -12,7 +12,7 @@ import sys
 import webbrowser
 from typing import Any, Callable, Optional
 
-from .config import base_dir, load_settings, save_local_settings
+from .config import home_dir, load_settings, save_local_settings
 from .pairing import apply_pairing, rotate_pairing_key
 from .tls import detect_lan_ipv4
 
@@ -136,8 +136,15 @@ class Api:
         webbrowser.open(self._d.base_url + path)
         return True
 
+    def fix_firewall(self) -> dict:
+        """Dodaje regułę zapory dla telefonów (okienko zgody administratora - UAC)."""
+        from .netcheck import fix_firewall
+        ok, message = fix_firewall(self._d.settings.server.phone_port)
+        return {"ok": ok, "message": message}
+
     def open_folder(self, kind: str) -> bool:
-        folders = {"logs": base_dir() / "logs", "config": base_dir(), "data": base_dir() / "data"}
+        folders = {"logs": home_dir() / "logs", "config": home_dir(), "data": home_dir() / "data",
+                   "games": home_dir() / "games"}
         p = folders.get(kind)
         if p is None:
             return False
@@ -249,7 +256,7 @@ class Desktop:
         dbg = os.environ.get("AIGH_DEVTOOLS_PORT")   # dla twórców: zdalne DevTools okna (np. 9222)
         if dbg and dbg.isdigit():
             webview.settings["REMOTE_DEBUGGING_PORT"] = int(dbg)
-        storage = base_dir() / "data" / "webview"
+        storage = home_dir() / "data" / "webview"
         storage.mkdir(parents=True, exist_ok=True)
         self.api = Api(self)
         self.window = webview.create_window(
