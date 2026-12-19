@@ -158,7 +158,7 @@ Numer wersji jest w jednym miejscu: **`hub/version.py`**. Z niego korzystają ok
 
 ### Aktualizacja Huba (samoaktualizacja)
 
-Hub chwilę po starcie i potem co 6 godzin sprawdza najnowsze wydanie (Releases) repozytorium z `update.repo`
+Hub zaraz po starcie, potem co godzinę i przy każdym powrocie do okna Huba (najwyżej raz na 15 minut) sprawdza najnowsze wydanie (Releases) repozytorium z `update.repo`
 (bez logowania i bez pobierania plików). Gdy jest nowsza wersja, w nagłówku pojawia się **✨ Nowa wersja Huba X.Y.Z**
 (także **⚙️ Ustawienia → Wersja Huba → Sprawdź aktualizacje**). **Zaktualizuj teraz**:
 
@@ -198,7 +198,7 @@ Gra, która jest już w folderze roboczym z `games.dirs` (klon z GitHuba), jest 
 z GitHuba są **Aktualizuj** (pobiera najnowszą wersję) i **Usuń** (tylko gry zainstalowane przez Hub).
 
 Gdy na GitHubie jest nowsza wersja zainstalowanej gry, kafelek dostaje plakietkę **✨ Nowa wersja**, a przycisk zmienia się
-na **✨ Aktualizuj do nowej wersji**. Hub sprawdza to sam kilkanaście sekund po starcie i potem co 6 godzin (tylko numer
+na **✨ Aktualizuj do nowej wersji**. Hub sprawdza to sam zaraz po starcie, potem co 30 minut i przy każdym powrocie do okna Huba (najwyżej raz na 5 minut; tylko numer
 ostatniego commita, bez pobierania plików i bez okna logowania); od razu — przyciskiem **Sprawdź aktualizacje** w oknie
 „Twoje gry”. Wyłączenie: `games.check_updates: false`. Bez internetu plakietka po prostu się nie pojawia.
 

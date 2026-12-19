@@ -652,6 +652,15 @@ function renderEngines() {
     row('Głosy postaci', e.tts && e.tts.ready, e.tts && (e.tts.ready ? e.tts.engine : 'brak modelu')),
     row('Model językowy', e.llm && e.llm.ready && e.llm.warm, e.llm && e.llm.model),
   );
+  const oe = health.ollama_env;
+  if (oe) {
+    // Flash Attention i pamięć q8_0: szybszy model i mniej VRAM. Zapisane zmienne działają po ponownym uruchomieniu Ollamy.
+    const r = row('Przyspieszenie modelu', !!oe.ok, oe.ok ? 'włączone' : oe.saved ? 'uruchom Ollamę ponownie' : 'wyłączone');
+    r.title = oe.ok ? 'Ollama działa z Flash Attention i pamięcią q8_0.'
+      : 'Ustaw zmienne użytkownika OLLAMA_FLASH_ATTENTION=1 i OLLAMA_KV_CACHE_TYPE=q8_0, potem zamknij Ollamę z zasobnika i uruchom ponownie. '
+        + 'Gdy Ollamy nie ma w zasobniku, Hub sam uruchamia ją z tymi ustawieniami.';
+    ul.append(r);
+  }
   const scan = health.model_scan || {};
   const sm = $('scan-msg');
   $('setup-open').hidden = !(data && data.viewer_local);
@@ -1204,6 +1213,17 @@ async function refreshHealth() {
   await Promise.all([refreshGames(), refreshHealth()]);
   pollHubUpdate();
   setInterval(refreshGames, 8000);
+  // powrót do okna Huba: sprawdź nowe wersje gier i Huba (serwer pomija to, co sprawdzał przed chwilą)
+  let refreshAt = 0;
+  const refreshUpdates = () => {
+    if (document.visibilityState !== 'visible' || Date.now() - refreshAt < 60000) return;
+    refreshAt = Date.now();
+    postJson('/api/updates/refresh', {}).then((r) => {
+      if (r && r.started && r.started.length) setTimeout(() => { refreshGames(true); pollHubUpdate(); }, 4000);
+    }).catch(() => {});
+  };
+  window.addEventListener('focus', refreshUpdates);
+  document.addEventListener('visibilitychange', refreshUpdates);
   const tick = async () => {
     const s = await refreshHealth();
     const scanning = health && health.model_scan && health.model_scan.status === 'running';

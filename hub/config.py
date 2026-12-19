@@ -165,11 +165,11 @@ class GamesCfg(BaseModel):
     dirs: list[str] = Field(default_factory=list)   # dodatkowe foldery z grami (poza games/ obok Huba)
     # repozytoria GitHub („autor/repo”), które Hub może zainstalować; tylko te - żadnych innych linków
     github: list[str] = Field(default_factory=list)
-    check_updates: bool = True   # co kilka godzin pytaj GitHuba o nowe wersje zainstalowanych gier (bez pobierania)
+    check_updates: bool = True   # przy starcie, co 30 min i po powrocie do okna pytaj GitHuba o nowe wersje gier (bez pobierania)
 
 
 class UpdateCfg(BaseModel):
-    check: bool = True   # przy starcie i co 6 h pytaj GitHuba o nową wersję Huba (bez pobierania)
+    check: bool = True   # przy starcie, co godzinę i po powrocie do okna pytaj GitHuba o nową wersję Huba (bez pobierania)
     repo: str = "bartekmnemo/ai-game-hub"   # wydania (Releases) z instalatorem AI-Game-Hub-Setup-X.Y.Z.exe
 
 

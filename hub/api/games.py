@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 import sys
 import threading
 from typing import Any
@@ -15,7 +16,7 @@ from ..config import Settings, resource_dir
 from ..gameinstall import (GameInstaller, InstallError, UpdateChecker, allowed_repos, availability, find_git, games_dir,
                            install_git, load_sources, source_for)
 from ..games import Game, GameRegistry, media_type, qr_rows
-from ..selfupdate import SelfUpdater
+from ..selfupdate import FRESH as SELF_FRESH, SelfUpdater
 from ..security import is_external
 from ..tls import detect_lan_ipv4, phone_base_url
 
@@ -170,6 +171,28 @@ async def check_updates(request: Request) -> dict[str, Any]:
         raise HTTPException(409, "Sprawdzanie już trwa.")
     n = await asyncio.to_thread(h.updates.check_all)
     return {"updates": n, "checked_at": h.updates.last}
+
+
+@router.post("/api/updates/refresh", status_code=202)
+async def refresh_updates(request: Request) -> dict[str, Any]:
+    """Okno Huba wróciło na wierzch: w tle sprawdź gry i Huba, jeśli ostatnie sprawdzenie jest nieświeże.
+    Odpowiada od razu; wynik pojawia się w /api/games i /api/app/update. Nic nie pobiera."""
+    _local_only(request)
+    h = request.app.state.hub
+    now = time.time()
+    started = []
+    if h.settings.games.check_updates:
+        if h.updates is None:
+            h.updates = UpdateChecker()
+        if not h.updates.checking and now - h.updates.last > UpdateChecker.FRESH:
+            started.append("games")
+            asyncio.get_running_loop().run_in_executor(None, h.updates.check_all)
+    if h.settings.update.check:
+        su = _selfupdate(request)
+        if su.status not in ("checking", "downloading", "installing") and now - su.checked_at > SELF_FRESH:
+            started.append("hub")
+            asyncio.get_running_loop().run_in_executor(None, su.check)
+    return {"started": started}
 
 
 # ---------------------------------------------------------------- nowa wersja samego Huba (tylko z tego komputera)

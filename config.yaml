@@ -118,8 +118,8 @@ games:
   enabled: true            # Hub podaje gry pod /games/<id>/ (jeden adres i certyfikat dla gry i API)
   dirs: []                 # dodatkowe foldery z grami; zawsze sprawdzany jest folder games/ obok Huba
   github: []               # Twoje gry z GitHuba („autor/repo”), które Hub może zainstalować; wpisuj w config.local.yaml
-  check_updates: true      # co 6 h pytaj GitHuba o nowe wersje zainstalowanych gier („✨ Nowa wersja”), bez pobierania
+  check_updates: true      # przy starcie, co 30 min i po powrocie do okna pytaj GitHuba o nowe wersje gier („✨ Nowa wersja”), bez pobierania
 
 update:
-  check: true              # przy starcie i co 6 h sprawdź, czy jest nowa wersja Huba (pasek „✨ Nowa wersja Huba”)
+  check: true              # przy starcie, co godzinę i po powrocie do okna sprawdź, czy jest nowa wersja Huba („✨ Nowa wersja Huba”)
   repo: bartekmnemo/ai-game-hub   # wydania (Releases) z plikiem AI-Game-Hub-Setup-X.Y.Z.exe

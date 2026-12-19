@@ -71,8 +71,8 @@ def _scan_marker():
 
 
 async def _check_game_updates(state: HubState) -> None:
-    """W tle: kilkanaście sekund po starcie, potem co kilka godzin pyta GitHuba o nowe wersje zainstalowanych gier."""
-    await asyncio.sleep(20)   # najpierw niech wstaną silniki i okno
+    """W tle: zaraz po starcie, potem co 30 minut pyta GitHuba o nowe wersje zainstalowanych gier."""
+    await asyncio.sleep(5)   # chwila na start okna; samo zapytanie nie obciąża silników
     while True:
         try:
             n = await asyncio.to_thread(state.updates.check_all)
@@ -84,8 +84,8 @@ async def _check_game_updates(state: HubState) -> None:
 
 
 async def _check_hub_update(state: HubState) -> None:
-    """W tle: chwilę po starcie, potem co 6 h sprawdza, czy na GitHubie jest nowa wersja Huba."""
-    await asyncio.sleep(30)
+    """W tle: zaraz po starcie, potem co godzinę sprawdza, czy na GitHubie jest nowa wersja Huba."""
+    await asyncio.sleep(8)
     while True:
         try:
             await asyncio.to_thread(state.selfupdate.check)

@@ -462,7 +462,8 @@ def is_newer(local: Optional[str], remote: Optional[str]) -> bool:
 
 class UpdateChecker:
     """Pamięta najnowsze wersje gier zainstalowanych przez Hub: { folder: {"remote": sha, "checked_at": czas} }."""
-    INTERVAL = 6 * 3600
+    INTERVAL = 30 * 60   # git ls-remote to jedno lekkie zapytanie na grę, bez limitu API GitHuba
+    FRESH = 5 * 60       # powrót do okna Huba sprawdza ponownie, jeśli ostatnie sprawdzenie jest starsze
 
     def __init__(self, head: Callable[[str], Optional[str]] = remote_head) -> None:
         self.head = head

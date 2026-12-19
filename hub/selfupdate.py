@@ -35,7 +35,8 @@ TAG_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 ASSET_RE = re.compile(r"^AI-Game-Hub-Setup-(\d+\.\d+\.\d+)\.exe$")
 DIGEST_RE = re.compile(r"^sha256:([0-9a-f]{64})$")
 MAX_BYTES = 600 * 1024**2
-INTERVAL = 6 * 3600
+INTERVAL = 3600       # jedno zapytanie do API GitHuba na godzinę (limit bez logowania: 60 na godzinę)
+FRESH = 15 * 60       # powrót do okna Huba sprawdza ponownie, jeśli ostatnie sprawdzenie jest starsze
 
 
 def parse_version(text: str) -> Optional[tuple[int, int, int]]:

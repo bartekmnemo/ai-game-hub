@@ -292,6 +292,7 @@ i tylko wtedy, gdy działa nasłuch dla telefonów (domyślnie `https://<IP-PC>:
 | `GET /api/app/update` | Wersja Huba i stan samoaktualizacji: `current`, `available`, `latest`, `notes`, `page`, `size`, `status` (`idle`/`checking`/`downloading`/`installing`/`error`), `message`, `percent`, `checked_at`, `can_install`, `reason`. Tylko z tego komputera i z własnej strony Huba. |
 | `POST /api/app/update/check` | Sprawdza teraz najnowsze wydanie Huba na GitHubie (bez pobierania). Zwraca to samo co `GET /api/app/update`. |
 | `POST /api/app/update/install` | Pobiera instalator nowej wersji, sprawdza sumę SHA-256 i uruchamia go (okienko UAC); Hub potem się zamyka. `409`, gdy nie ma nowszej wersji albo to wersja przenośna / tryb deweloperski. |
+| `POST /api/updates/refresh` | Okno Huba wróciło na wierzch: w tle sprawdza gry (gdy ostatnie sprawdzenie ma ponad 5 min) i Huba (ponad 15 min). Odpowiada od razu `202 {"started": ["games", "hub"]}`; wynik w `GET /api/games` i `GET /api/app/update`. Nic nie pobiera. Tylko z tego komputera. |
 | `POST /api/games/check-updates` | Sprawdza teraz, czy zainstalowane gry mają nowszą wersję na GitHubie (bez pobierania): `{"updates": liczba, "checked_at"}`. Wynik trafia też do `GET /api/games` jako `source.update`. Tylko z tego komputera. |
 | `POST /api/games/install` | `{"repo": "autor/gra"}` - tylko repozytorium z listy `games.github` → `202` zadanie. `400`: spoza listy albo już zainstalowana. |
 | `POST /api/games/{id}/update` | Pobiera najnowszą wersję gry zainstalowanej z GitHuba. |

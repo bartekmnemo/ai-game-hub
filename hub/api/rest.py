@@ -55,7 +55,17 @@ def gpu_info() -> Optional[dict]:
         return None
 
 
+_OLLAMA_HINTS: dict = {"at": 0.0, "value": None}
+
+
 def _ollama_env_hints() -> dict:
+    """Stan przyspieszenia Ollamy; liczony najwyżej raz na 30 s (/health odpytywane jest często)."""
+    if _OLLAMA_HINTS["value"] is None or time.time() - _OLLAMA_HINTS["at"] > 30:
+        _OLLAMA_HINTS["value"], _OLLAMA_HINTS["at"] = _ollama_env_now(), time.time()
+    return _OLLAMA_HINTS["value"]
+
+
+def _ollama_env_now() -> dict:
     def env(name: str) -> Optional[str]:
         v = os.environ.get(name)
         if v is None:
@@ -68,9 +78,25 @@ def _ollama_env_hints() -> dict:
                 v = None
         return v
 
+    def good(fa: Optional[str], kv: Optional[str]) -> bool:
+        return str(fa).lower() in ("1", "true") and kv == "q8_0"
+
     fa, kv = env("OLLAMA_FLASH_ATTENTION"), env("OLLAMA_KV_CACHE_TYPE")
-    return {"OLLAMA_FLASH_ATTENTION": fa, "OLLAMA_KV_CACHE_TYPE": kv,
-            "ok": fa in ("1", "true", "True") and kv == "q8_0"}
+    # To, z czym Ollama naprawdę działa: zmienne działającego procesu „ollama serve” (ten sam użytkownik, tylko odczyt).
+    # Zapisane w Windows zmienne działają dopiero po ponownym uruchomieniu Ollamy.
+    running = None
+    for p in psutil.process_iter(["name"]):
+        if (p.info.get("name") or "").lower() in ("ollama.exe", "ollama"):
+            try:
+                e = p.environ()
+            except (psutil.Error, OSError):
+                continue
+            running = good(e.get("OLLAMA_FLASH_ATTENTION"), e.get("OLLAMA_KV_CACHE_TYPE"))
+            if running:
+                break
+    saved = good(fa, kv)
+    return {"OLLAMA_FLASH_ATTENTION": fa, "OLLAMA_KV_CACHE_TYPE": kv, "saved": saved, "running": running,
+            "ok": running if running is not None else saved}
 
 
 @router.get("/health")
