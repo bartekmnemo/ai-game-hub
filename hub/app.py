@@ -20,6 +20,8 @@ from .engines.llm import OllamaClient
 from .engines.stt import SttEngine
 from .engines.tts import TtsEngine
 from .gameinstall import UpdateChecker
+from .selfupdate import INTERVAL as HUB_UPDATE_INTERVAL, SelfUpdater
+from .version import __version__
 from .games import GameRegistry
 from .memory.store import MemoryStore
 from .netcheck import NetMonitor
@@ -79,6 +81,17 @@ async def _check_game_updates(state: HubState) -> None:
         except Exception:   # noqa: BLE001 - sprawdzanie aktualizacji nie może położyć Huba
             log.exception("Sprawdzanie aktualizacji gier nie powiodło się")
         await asyncio.sleep(UpdateChecker.INTERVAL)
+
+
+async def _check_hub_update(state: HubState) -> None:
+    """W tle: chwilę po starcie, potem co 6 h sprawdza, czy na GitHubie jest nowa wersja Huba."""
+    await asyncio.sleep(30)
+    while True:
+        try:
+            await asyncio.to_thread(state.selfupdate.check)
+        except Exception:   # noqa: BLE001 - sprawdzanie aktualizacji nie może położyć Huba
+            log.exception("Sprawdzanie wersji Huba nie powiodło się")
+        await asyncio.sleep(HUB_UPDATE_INTERVAL)
 
 
 async def _rescan_models(state: HubState, deep: bool = True) -> None:
@@ -170,6 +183,11 @@ def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
         loader = asyncio.create_task(_load_engines(state))
         state.updates = UpdateChecker()
         updater = asyncio.create_task(_check_game_updates(state)) if settings.games.check_updates else None
+        state.selfupdate = SelfUpdater(settings.update.repo)
+        if state.server is not None:   # tryb konsoli: zamknięcie = zatrzymanie serwera (okno aplikacji podmienia to na swoje)
+            state.quit = lambda: setattr(state.server, "should_exit", True)
+        state.selfupdate.quit = lambda: state.quit() if state.quit else None
+        hub_updater = asyncio.create_task(_check_hub_update(state)) if settings.update.check else None
         if tunnel or settings.tunnel.enabled:
             state.tunnel = Tunnel(settings.tunnel, settings.server.port)
             await state.tunnel.start()
@@ -179,6 +197,8 @@ def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
             loader.cancel()
             if updater is not None:
                 updater.cancel()
+            if hub_updater is not None:
+                hub_updater.cancel()
             if state.setup is not None and getattr(state.setup, "ollama_proc", None) is not None:
                 from .ollama_proc import stop_ollama
                 stop_ollama(state.setup.ollama_proc)   # Ollama uruchomiona przez kreator
@@ -187,7 +207,7 @@ def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
             await state.llm.close()
             await memory.close()
 
-    app = FastAPI(title="ai-game-hub", version="1.0.0", lifespan=lifespan,
+    app = FastAPI(title="ai-game-hub", version=__version__, lifespan=lifespan,
                   description="Lokalny serwer AI (STT + LLM + pamięć + TTS) dla gier. Zobacz API_CONTRACT.md.")
     sec = settings.security
     _protected_docs_paths = {"/playground", "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}

@@ -6,7 +6,10 @@
 ; - wagi modeli NIE są w instalatorze: Hub czyta je z ich jedynego miejsca na dysku.
 
 #define AppName "AI Game Hub"
-#define AppVersion "1.5.0"
+; Wersja z hub\version.py - podaje ją build_installer.bat (/DAppVersion=…); ręcznie: ISCC /DAppVersion=1.6.0 ai-game-hub.iss
+#ifndef AppVersion
+  #error Podaj wersję: uruchom build_installer.bat albo ISCC /DAppVersion=X.Y.Z
+#endif
 #define AppExe "ai-game-hub.exe"
 #define PhonePort "8001"
 #define FwRule "AI Game Hub (telefony)"
@@ -60,6 +63,8 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#FwRule}"" dir=in action=allow program=""{app}\{#AppExe}"" protocol=TCP localport={#PhonePort} remoteip=localsubnet profile=any"; Flags: runhidden; StatusMsg: "Konfiguruję zaporę Windows…"
 ; Start jako zwykły użytkownik (nie administrator), żeby dane trafiły do jego folderu.
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; Samoaktualizacja z Huba (tryb cichy): po instalacji uruchom nową wersję od razu
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#FwRule}"""; Flags: runhidden; RunOnceId: "DelFwRule"

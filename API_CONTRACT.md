@@ -277,7 +277,7 @@ W testach wszystkie trzy tryby dały prawie identyczne werdykty.
 
 Adresy nie wymagają `X-API-Key`. Pola `phone_url`, `phone_url_plain` i `qr` są wypełnione tylko dla żądań z komputera z Hubem
 i tylko wtedy, gdy działa nasłuch dla telefonów (domyślnie `https://<IP-PC>:8001`); w pozostałych przypadkach mają wartość `null`.
-`GET /health` zwraca też `phones: {active, url, error}`.
+`GET /health` zwraca też `version` (wersja Huba, np. `"1.6.0"`) i `phones: {active, url, error}`.
 
 `GET /api/network[?refresh=1]` (tylko z komputera z Hubem, z zewnątrz `403`): `{"status": "ok|missing|blocked|unknown|checking", "category": "Public|Private|DomainAuthenticated", "category_pl", "public", "message", "lan_ip", "phones_active", "phone_port", "can_fix"}` — czy zapora Windows wpuści telefony.
 
@@ -289,6 +289,9 @@ i tylko wtedy, gdy działa nasłuch dla telefonów (domyślnie `https://<IP-PC>:
 | `POST /api/setup/download` | `{"component": "llm"\|"stt"\|"tts"\|"vad", "model"?: "gemma4:12b-it-qat"}` → `202 {"status": "running"}` albo `{"status": "done"}`, gdy model już jest (wtedy nic nie pobiera). `507` przy braku miejsca. |
 | `POST /api/setup/ollama` | `{"action": "start"\|"install"}` — uruchamia albo instaluje Ollamę (winget). |
 | `GET /api/games/installs` | Zadania instalacji gier (`jobs`: `repo`, `action`, `status`, `percent`, `message`), `git` (czy jest Git), `games_dir`, `available` (gry z `games.github`: `repo`, `name`, `state` = `available`/`installed`/`local`, `update` = na GitHubie jest nowsza wersja), `updates_checking`, `updates_checked_at`. |
+| `GET /api/app/update` | Wersja Huba i stan samoaktualizacji: `current`, `available`, `latest`, `notes`, `page`, `size`, `status` (`idle`/`checking`/`downloading`/`installing`/`error`), `message`, `percent`, `checked_at`, `can_install`, `reason`. Tylko z tego komputera i z własnej strony Huba. |
+| `POST /api/app/update/check` | Sprawdza teraz najnowsze wydanie Huba na GitHubie (bez pobierania). Zwraca to samo co `GET /api/app/update`. |
+| `POST /api/app/update/install` | Pobiera instalator nowej wersji, sprawdza sumę SHA-256 i uruchamia go (okienko UAC); Hub potem się zamyka. `409`, gdy nie ma nowszej wersji albo to wersja przenośna / tryb deweloperski. |
 | `POST /api/games/check-updates` | Sprawdza teraz, czy zainstalowane gry mają nowszą wersję na GitHubie (bez pobierania): `{"updates": liczba, "checked_at"}`. Wynik trafia też do `GET /api/games` jako `source.update`. Tylko z tego komputera. |
 | `POST /api/games/install` | `{"repo": "autor/gra"}` - tylko repozytorium z listy `games.github` → `202` zadanie. `400`: spoza listy albo już zainstalowana. |
 | `POST /api/games/{id}/update` | Pobiera najnowszą wersję gry zainstalowanej z GitHuba. |

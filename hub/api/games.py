@@ -15,6 +15,7 @@ from ..config import Settings, resource_dir
 from ..gameinstall import (GameInstaller, InstallError, UpdateChecker, allowed_repos, availability, find_git, games_dir,
                            install_git, load_sources, source_for)
 from ..games import Game, GameRegistry, media_type, qr_rows
+from ..selfupdate import SelfUpdater
 from ..security import is_external
 from ..tls import detect_lan_ipv4, phone_base_url
 
@@ -107,8 +108,23 @@ def _is_local(request: Request) -> bool:
     return not is_external(request.client.host if request.client else None, request.headers)
 
 
+_LOCAL_NAMES = {"127.0.0.1", "localhost", "[::1]"}
+
+
+def _own_page(request: Request) -> bool:
+    """Żądanie z własnej strony Huba: Host to adres tego komputera (nie obca domena wskazująca na 127.0.0.1),
+    a Origin - jeśli przeglądarka go wysłała - to ten sam adres. Inaczej każda strona otwarta w przeglądarce
+    mogłaby w tle kliknąć za użytkownika „Zainstaluj”."""
+    host = request.headers.get("host", "")
+    name = host.rsplit(":", 1)[0] if not host.endswith("]") else host
+    if name.lower() not in _LOCAL_NAMES:
+        return False
+    origin = request.headers.get("origin")
+    return origin is None or origin.lower() == f"{request.url.scheme}://{host}".lower()
+
+
 def _local_only(request: Request) -> None:
-    if not _is_local(request):
+    if not _is_local(request) or not _own_page(request):
         raise HTTPException(403, "Dostępne tylko na komputerze z Hubem.")
 
 
@@ -154,6 +170,38 @@ async def check_updates(request: Request) -> dict[str, Any]:
         raise HTTPException(409, "Sprawdzanie już trwa.")
     n = await asyncio.to_thread(h.updates.check_all)
     return {"updates": n, "checked_at": h.updates.last}
+
+
+# ---------------------------------------------------------------- nowa wersja samego Huba (tylko z tego komputera)
+def _selfupdate(request: Request) -> SelfUpdater:
+    h = request.app.state.hub
+    if h.selfupdate is None:
+        h.selfupdate = SelfUpdater(h.settings.update.repo)
+        h.selfupdate.quit = lambda: h.quit() if h.quit else None
+    return h.selfupdate
+
+
+@router.get("/api/app/update")
+async def app_update_status(request: Request) -> dict[str, Any]:
+    """Wersja Huba i stan aktualizacji: current, available, latest, notes, status, percent, can_install, reason."""
+    _local_only(request)
+    return _selfupdate(request).public()
+
+
+@router.post("/api/app/update/check")
+async def app_update_check(request: Request) -> dict[str, Any]:
+    _local_only(request)
+    return await asyncio.to_thread(_selfupdate(request).check)
+
+
+@router.post("/api/app/update/install", status_code=202)
+async def app_update_install(request: Request) -> dict[str, Any]:
+    """Pobiera instalator nowej wersji, sprawdza sumę SHA-256 i uruchamia go (okienko UAC); Hub potem się zamyka."""
+    _local_only(request)
+    try:
+        return _selfupdate(request).start_install()
+    except ValueError as e:
+        raise HTTPException(409, str(e))
 
 
 @router.post("/api/games/install", status_code=202)

@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 
 from ..audio import MIME, AudioDecodeError, decode_to_mono16k, encode
 from ..config import resource_dir
+from ..version import __version__
 from ..engines.llm import LlmError
 from ..engines.splitter import SentenceSplitter
 from ..engines.stt import EmptyAudioError
@@ -117,6 +118,7 @@ async def health(request: Request) -> dict[str, Any]:
         }
     return {
         "status": status,
+        "version": __version__,
         "uptime_s": int(time.time() - h.started_at),
         "engines": {
             "stt": {"ready": stt_ok, "engine": h.stt.name if h.stt else None, "vad": h.stt.vad_active if h.stt else False,

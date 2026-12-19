@@ -14,6 +14,16 @@ if not defined ISCC (
     echo Nie znaleziono Inno Setup 6. Zainstaluj: winget install JRSoftware.InnoSetup
     exit /b 1
 )
-"%ISCC%" /Q "installer\ai-game-hub.iss" || exit /b 1
+set "VER="
+:: wersja z hub\version.py (linia: __version__ = "X.Y.Z")
+for /f "tokens=2 delims==" %%V in ('findstr /b "__version__" hub\version.py') do set "VER=%%~V"
+if not defined VER (
+    echo Nie udalo sie odczytac wersji z hub\version.py
+    exit /b 1
+)
+set "VER=%VER: =%"
+set "VER=%VER:"=%"
+echo Wersja: %VER%
+"%ISCC%" /Q /DAppVersion=%VER% "installer\ai-game-hub.iss" || exit /b 1
 echo.
 echo Gotowe: dist_installer\

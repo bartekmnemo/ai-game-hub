@@ -171,6 +171,10 @@ details.dev[open] summary::after { transform: rotate(90deg); }
 @keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 .jobmsg { margin-top: 4px; font-size: 12.5px; color: var(--dim); }
 .jobmsg.bad { color: var(--bad); }
+.upd-btn { border-color: rgba(251,191,36,.55); color: #fde68a; font-weight: 700; }
+.upd-notes { margin: 10px 0 0; padding: 10px 12px; max-height: 180px; overflow: auto; white-space: pre-wrap; border-radius: 12px;
+  background: var(--bg2); border: 1px solid var(--line); font-size: 13px; color: var(--dim); }
+.upd-ver { color: var(--dim); font-size: 13.5px; }
 .setup-foot { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .setup-foot .note { color: var(--faint); font-size: 12.5px; flex: 1 1 260px; }
 .pill-sm { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 11.5px; background: rgba(109,139,255,.18); color: #c7d2fe; margin-left: 6px; vertical-align: 1px; }
@@ -231,6 +235,7 @@ details.dev[open] summary::after { transform: rotate(90deg); }
   <div class="brand"><div class="logo" aria-hidden="true">🎮</div><span class="name">AI Game Hub</span></div>
   <div class="spacer"></div>
   <span id="status" class="pill" role="status"><i></i><span>Łączę…</span></span>
+  <button id="upd-btn" class="btn upd-btn" type="button" hidden>✨ <span id="upd-btn-lbl">Nowa wersja Huba</span></button>
   <button id="phone-btn" class="btn phone-btn" type="button" hidden><span aria-hidden="true">📱</span><span class="lbl">Połącz telefon</span></button>
   <button id="settings-btn" class="btn icon" type="button" aria-label="Ustawienia" title="Ustawienia" hidden>⚙️</button>
 </header>
@@ -290,6 +295,19 @@ details.dev[open] summary::after { transform: rotate(90deg); }
   </div>
 </section>
 
+<section id="hubupd-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="hubupd-title">
+  <button class="btn icon close" type="button" data-close aria-label="Zamknij">✕</button>
+  <h2 id="hubupd-title">Nowa wersja Huba</h2>
+  <p class="sub" id="hubupd-sub"></p>
+  <div id="hubupd-notes" class="upd-notes" hidden></div>
+  <div id="hubupd-job" class="jobs" hidden><div class="job"><div id="hubupd-bar" class="bar"><i></i></div><div id="hubupd-msg" class="jobmsg"></div></div></div>
+  <div class="hint" id="hubupd-how">Hub pobierze instalator z GitHuba, sprawdzi jego sumę kontrolną i uruchomi go. Windows raz zapyta o zgodę,
+    Hub zamknie się na chwilę, a po instalacji sam uruchomi się ponownie. Twoje gry, ustawienia i pamięć postaci zostają.</div>
+  <div class="row" style="margin-top:16px; justify-content:flex-end; gap:10px; display:flex">
+    <button id="hubupd-go" class="btn primary" type="button">Zaktualizuj teraz</button>
+  </div>
+</section>
+
 <section id="add-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="add-title">
   <button class="btn icon close" type="button" data-close aria-label="Zamknij">✕</button>
   <h2 id="add-title">Twoje gry</h2>
@@ -345,6 +363,13 @@ details.dev[open] summary::after { transform: rotate(90deg); }
     <ul id="engines" class="engines"></ul>
     <button id="setup-open" class="btn" type="button" hidden>Modele AI…</button>
     <div id="scan-msg" class="msg" hidden></div>
+  </div>
+
+  <div class="sect">
+    <h3>Wersja Huba</h3>
+    <p class="upd-ver" id="ver-desc">…</p>
+    <button id="ver-check" class="btn" type="button">Sprawdź aktualizacje</button>
+    <button id="ver-open" class="btn" type="button" hidden>Zobacz nową wersję</button>
   </div>
 
   <div class="sect">
@@ -1086,6 +1111,67 @@ $('git-install').addEventListener('click', async () => {
   pollInstalls();
 });
 
+// ---- nowa wersja Huba
+let hubUpd = null;
+let hubUpdTimer = 0;
+function renderHubUpdate() {
+  const u = hubUpd;
+  if (!u) return;
+  const busy = u.status === 'downloading' || u.status === 'installing';
+  $('upd-btn').hidden = !u.available;
+  $('upd-btn-lbl').textContent = u.latest ? `Nowa wersja Huba ${u.latest}` : 'Nowa wersja Huba';
+  const at = u.checked_at ? new Date(u.checked_at * 1000).toLocaleString('pl-PL', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric' }) : '';
+  const plain = /^Masz najnowszą/.test(u.message || '') ? 'To najnowsza wersja.' : (u.message || '');
+  $('ver-desc').textContent = `Masz wersję ${u.current}. ` + (u.available ? `Na GitHubie jest ${u.latest}.` : plain)
+    + (at ? ` (sprawdzone ${at})` : '');
+  $('ver-open').hidden = !u.available;
+  $('ver-check').disabled = u.status === 'checking' || busy;
+  $('hubupd-title').textContent = u.latest ? `Nowa wersja Huba: ${u.latest}` : 'Wersja Huba';
+  $('hubupd-sub').textContent = `Masz ${u.current}.` + (u.size ? ` Instalator: ${(u.size / 1e6).toFixed(0)} MB.` : '');
+  $('hubupd-notes').hidden = !u.notes;
+  $('hubupd-notes').textContent = u.notes || '';
+  const showJob = busy || u.status === 'error';
+  $('hubupd-job').hidden = !showJob;
+  $('hubupd-bar').hidden = !busy;
+  $('hubupd-bar').firstChild.style.width = `${u.percent || 0}%`;
+  $('hubupd-msg').textContent = u.message || '';
+  $('hubupd-msg').className = u.status === 'error' ? 'jobmsg bad' : 'jobmsg';
+  $('hubupd-how').textContent = u.can_install
+    ? 'Hub pobierze instalator z GitHuba, sprawdzi jego sumę kontrolną i uruchomi go. Windows raz zapyta o zgodę, Hub zamknie się na chwilę, a po instalacji sam uruchomi się ponownie. Twoje gry, ustawienia i pamięć postaci zostają.'
+    : `${u.reason} ${u.page ? 'Strona wydania: ' + u.page : ''}`;
+  $('hubupd-go').hidden = !u.can_install || !u.available;
+  $('hubupd-go').disabled = busy;
+  $('hubupd-go').textContent = busy ? 'Aktualizuję…' : u.status === 'error' ? 'Spróbuj ponownie' : 'Zaktualizuj teraz';
+}
+async function pollHubUpdate() {
+  clearTimeout(hubUpdTimer);
+  try {
+    const r = await fetch('/api/app/update', { cache: 'no-store' });
+    if (r.ok) hubUpd = await r.json();
+  } catch { /* Hub się zamyka przy aktualizacji albo chwilowo go nie ma */ }
+  renderHubUpdate();
+  const busy = hubUpd && ['checking', 'downloading', 'installing'].includes(hubUpd.status);
+  hubUpdTimer = setTimeout(pollHubUpdate, busy ? 800 : 60000);
+}
+function openHubUpdate() { closeLayers(); openLayer($('hubupd-modal')); pollHubUpdate(); }
+$('upd-btn').addEventListener('click', openHubUpdate);
+$('ver-open').addEventListener('click', openHubUpdate);
+$('ver-check').addEventListener('click', async () => {
+  $('ver-check').disabled = true;
+  $('ver-desc').textContent = 'Sprawdzam…';
+  try {
+    hubUpd = await postJson('/api/app/update/check', {});
+    toast(hubUpd.available ? `Jest nowa wersja Huba: ${hubUpd.latest}` : (hubUpd.message || 'Masz najnowszą wersję'));
+  } catch (err) { toast(err.message); }
+  renderHubUpdate();
+});
+$('hubupd-go').addEventListener('click', async () => {
+  $('hubupd-go').disabled = true;
+  try { hubUpd = await postJson('/api/app/update/install', {}); } catch (err) { toast(err.message); }
+  renderHubUpdate();
+  pollHubUpdate();
+});
+
 // ---- odświeżanie
 async function refreshGames(force = false) {
   try {
@@ -1116,6 +1202,7 @@ async function refreshHealth() {
   await deskReady;
   await refreshAppInfo();
   await Promise.all([refreshGames(), refreshHealth()]);
+  pollHubUpdate();
   setInterval(refreshGames, 8000);
   const tick = async () => {
     const s = await refreshHealth();

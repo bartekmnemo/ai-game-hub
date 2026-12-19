@@ -168,6 +168,11 @@ class GamesCfg(BaseModel):
     check_updates: bool = True   # co kilka godzin pytaj GitHuba o nowe wersje zainstalowanych gier (bez pobierania)
 
 
+class UpdateCfg(BaseModel):
+    check: bool = True   # przy starcie i co 6 h pytaj GitHuba o nową wersję Huba (bez pobierania)
+    repo: str = "bartekmnemo/ai-game-hub"   # wydania (Releases) z instalatorem AI-Game-Hub-Setup-X.Y.Z.exe
+
+
 class Settings(BaseModel):
     server: ServerCfg = Field(default_factory=ServerCfg)
     security: SecurityCfg = Field(default_factory=SecurityCfg)
@@ -178,6 +183,7 @@ class Settings(BaseModel):
     memory: MemoryCfg = Field(default_factory=MemoryCfg)
     tunnel: TunnelCfg = Field(default_factory=TunnelCfg)
     games: GamesCfg = Field(default_factory=GamesCfg)
+    update: UpdateCfg = Field(default_factory=UpdateCfg)
 
     def db_file(self) -> Path:
         p = Path(self.memory.db_path)

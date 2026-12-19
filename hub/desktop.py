@@ -222,6 +222,9 @@ class Desktop:
                                  "<p>Szczegóły są w pliku <code>logs\\hub.log</code> w folderze aplikacji.</p>")
                 return
             _allow_microphone_for_local_pages(port)
+            st = self.hub_state()
+            if st is not None:
+                st.quit = self.close_for_update   # samoaktualizacja zamyka okno (i Huba), a instalator uruchomi nową wersję
             self.window.load_url(self.base_url + "/")
         except Exception as e:
             log.exception("Start aplikacji nie powiódł się")
@@ -230,6 +233,16 @@ class Desktop:
                              "<p>Szczegóły są w pliku <code>logs\\hub.log</code> w folderze aplikacji.</p>")
 
     # ---------------- zamykanie
+    def close_for_update(self) -> None:
+        log.info("Zamykam okno - instalator aktualizacji przejmuje pracę")
+        try:
+            if self.window is not None:
+                self.window.destroy()   # webview.start() wraca, a run() zatrzymuje serwery i Ollamę
+        except Exception:
+            log.exception("Nie udało się zamknąć okna przed aktualizacją")
+            if self.servers is not None:
+                self.servers.stop(timeout=5)
+
     def on_main_closed(self) -> None:
         self._closing = True
         for w in list(self.game_windows):

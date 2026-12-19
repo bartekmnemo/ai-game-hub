@@ -180,6 +180,90 @@ finally:
     else:
         os.environ["AIGH_HOME"] = _saved_home
 
+# ---- samoaktualizacja Huba
+import hashlib as _hl  # noqa: E402
+from hub import selfupdate as _su  # noqa: E402
+from hub.version import __version__ as _ver  # noqa: E402
+
+check("wersja Huba: X.Y.Z", _su.parse_version(_ver) is not None)
+check("nowsza wersja: 1.10.0 > 1.9.9 (liczby, nie tekst)", _su.is_newer("v1.10.0", "1.9.9"))
+check("ta sama albo starsza wersja: bez aktualizacji", not _su.is_newer("v1.6.0", "1.6.0") and not _su.is_newer("1.5.9", "1.6.0"))
+check("dziwny tag: bez aktualizacji", not _su.is_newer("v2.0-beta", "1.0.0") and not _su.is_newer("latest", "1.0.0"))
+_D = "a" * 64
+def _rel(tag="v9.0.0", name="AI-Game-Hub-Setup-9.0.0.exe", digest="sha256:" + _D, size=1000, **kw):
+    return {"tag_name": tag, "assets": [{"name": name, "digest": digest, "size": size}], "body": "Zmiany", **kw}
+_r = _su.pick_release(_rel(), "bartekmnemo/ai-game-hub")
+check("wydanie: adres tylko z github.com/<repo>/releases/download",
+      _r["url"] == "https://github.com/bartekmnemo/ai-game-hub/releases/download/v9.0.0/AI-Game-Hub-Setup-9.0.0.exe")
+for _bad, _why in [(_rel(digest=None), "bez sumy SHA-256"), (_rel(name="AI-Game-Hub-Setup-8.0.0.exe"), "plik z inną wersją niż tag"),
+                   (_rel(name="evil.exe"), "obca nazwa pliku"), (_rel(prerelease=True), "wersja testowa (prerelease)"),
+                   (_rel(size=0), "zły rozmiar"), (_rel(tag="v9.0.0/../x"), "dziwny tag")]:
+    try:
+        _su.pick_release(_bad, "bartekmnemo/ai-game-hub")
+        check(f"wydanie odrzucone: {_why}", False)
+    except ValueError:
+        check(f"wydanie odrzucone: {_why}", True)
+try:
+    _su.fetch_latest("zly/../repo")
+    check("złe update.repo odrzucone", False)
+except ValueError:
+    check("złe update.repo odrzucone", True)
+_can, _why = _su.install_mode()
+check("tryb deweloperski: bez samoinstalacji (git pull)", not _can and "git pull" in _why)
+
+# pobieranie z prawdziwą weryfikacją sumy (podstawiony serwer zamiast GitHuba)
+import httpx as _hx  # noqa: E402
+_payload = b"MZ" + b"x" * 5000
+_good = {"version": "9.0.0", "tag": "v9.0.0", "name": "AI-Game-Hub-Setup-9.0.0.exe", "size": len(_payload),
+         "sha256": _hl.sha256(_payload).hexdigest(), "notes": "",
+         "url": "https://github.com/bartekmnemo/ai-game-hub/releases/download/v9.0.0/AI-Game-Hub-Setup-9.0.0.exe"}
+_real_stream = _hx.stream
+_saved_tmp = os.environ.get("TEMP"), os.environ.get("TMP")
+os.environ["TEMP"] = os.environ["TMP"] = tempfile.mkdtemp()
+tempfile.tempdir = None
+try:
+    def _fake_stream(method, url, **kw):
+        tr = _hx.MockTransport(lambda req: _hx.Response(200, content=_served))
+        return _hx.Client(transport=tr).stream(method, url)
+    _hx.stream = _fake_stream
+    _up = _su.SelfUpdater("bartekmnemo/ai-game-hub")
+    _served = _payload
+    _p = _up._download(_good)
+    check("pobieranie: zgodna suma -> plik gotowy", _p.is_file() and _su.sha256_file(_p) == _good["sha256"])
+    _served = b"MZ" + b"y" * 5000   # podmieniony plik tej samej długości
+    try:
+        _up._download(_good)
+        check("pobieranie: zła suma -> odrzucone", False)
+    except ValueError:
+        check("pobieranie: zła suma -> odrzucone", True)
+    check("pobieranie: odrzucony plik nie zostaje na dysku", not any(_su.download_dir().glob("*.exe")))
+    try:
+        _up._download({**_good, "url": "https://evil.example/AI-Game-Hub-Setup-9.0.0.exe"})
+        check("pobieranie: obcy adres odrzucony", False)
+    except ValueError:
+        check("pobieranie: obcy adres odrzucony", True)
+finally:
+    _hx.stream = _real_stream
+    for _k, _v in zip(("TEMP", "TMP"), _saved_tmp):
+        if _v is None:
+            os.environ.pop(_k, None)
+        else:
+            os.environ[_k] = _v
+    tempfile.tempdir = None
+
+# ---- żądania z obcej strony nie przejdą do funkcji tylko-lokalnych
+from types import SimpleNamespace as _NS  # noqa: E402
+from hub.api.games import _own_page  # noqa: E402
+
+def _req(host, origin=None):
+    hdr = {"host": host}
+    if origin:
+        hdr["origin"] = origin
+    return _NS(headers=hdr, url=_NS(scheme="http"))
+check("własna strona Huba: przechodzi", _own_page(_req("127.0.0.1:8000", "http://127.0.0.1:8000")) and _own_page(_req("localhost:8000")))
+check("obca strona (Origin) odrzucona", not _own_page(_req("127.0.0.1:8000", "https://zla-strona.example")))
+check("DNS rebinding (obca nazwa hosta) odrzucony", not _own_page(_req("zla-strona.example:8000", "http://zla-strona.example:8000")))
+
 # ---- kod parowania nie trafia do logów
 check("logi: api_key ukryty", redact('GET /games/x/?api_key=Tajny123&a=1 HTTP') == 'GET /games/x/?api_key=***&a=1 HTTP')
 check("logi: game_key ukryty", "Sekret" not in redact("wss://h/ws?game_key=Sekret"))

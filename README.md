@@ -153,6 +153,35 @@ Przy pierwszym starcie wersja zainstalowana, jeśli nie widzi modeli mowy lub g�
 Wersja zainstalowana trzyma pliki każdego użytkownika w **`%LOCALAPPDATA%\AI Game Hub`** (`config.local.yaml`, `data\`, `logs\`, `games\`).
 Zmienna `AIGH_HOME` wymusza inny folder (testy, osobne profile).
 
+Numer wersji jest w jednym miejscu: **`hub/version.py`**. Z niego korzystają okno Huba, `/health` i `build_installer.bat`
+(nazwa pliku `AI-Game-Hub-Setup-<wersja>.exe`). Nowy instalator instaluje się na starą wersję — nic nie trzeba odinstalowywać.
+
+### Aktualizacja Huba (samoaktualizacja)
+
+Hub chwilę po starcie i potem co 6 godzin sprawdza najnowsze wydanie (Releases) repozytorium z `update.repo`
+(bez logowania i bez pobierania plików). Gdy jest nowsza wersja, w nagłówku pojawia się **✨ Nowa wersja Huba X.Y.Z**
+(także **⚙️ Ustawienia → Wersja Huba → Sprawdź aktualizacje**). **Zaktualizuj teraz**:
+
+1. pobiera wyłącznie plik `AI-Game-Hub-Setup-X.Y.Z.exe` z `github.com/<repo>/releases/download/vX.Y.Z/` do świeżego folderu w `%TEMP%`,
+2. sprawdza jego **sumę SHA-256** z tą, którą GitHub podaje przy pliku wydania — wydanie bez sumy albo plik z inną sumą jest odrzucany,
+3. uruchamia instalator w trybie cichym (Windows raz pyta o zgodę administratora), Hub się zamyka, a instalator po skończeniu
+   **sam uruchamia nową wersję**. Gry, ustawienia i pamięć postaci zostają.
+
+Instaluje się tylko wersja zainstalowana instalatorem. Wersja przenośna i tryb deweloperski pokazują nową wersję i link do wydania.
+Funkcje aktualizacji (jak instalowanie gier) działają tylko z tego komputera i tylko z własnej strony Huba — żądanie z obcej
+strony w przeglądarce (nagłówek `Origin`) albo spod obcej nazwy hosta jest odrzucane. Wyłączenie sprawdzania: `update.check: false`.
+
+**Jak wydać nową wersję** (przeglądarka, bez dodatkowych programów):
+
+1. Podnieś numer w `hub/version.py` (np. `1.6.1`), zrób commit i push.
+2. `build_exe.bat`, potem `build_installer.bat` → `dist_installer\AI-Game-Hub-Setup-1.6.1.exe`.
+3. GitHub → repozytorium → **Releases → Draft a new release** → **Choose a tag**: wpisz `v1.6.1` → *Create new tag* →
+   tytuł np. `AI Game Hub 1.6.1`, w opisie krótko, co nowego (ten tekst Hub pokaże w oknie aktualizacji).
+4. Przeciągnij plik `AI-Game-Hub-Setup-1.6.1.exe` do pola na pliki, poczekaj, aż się wgra → **Publish release**
+   (nie zaznaczaj „Set as a pre-release” — takie wydania Hub pomija).
+
+Tag musi być `vX.Y.Z`, a plik dokładnie `AI-Game-Hub-Setup-X.Y.Z.exe` z tym samym numerem. Sumę SHA-256 GitHub liczy sam.
+
 ### Gry z GitHuba
 
 Kafelek **+ Dodaj grę** w bibliotece pokazuje Twoje gry z listy `games.github` w `config.local.yaml`:

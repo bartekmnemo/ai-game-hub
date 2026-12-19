@@ -33,6 +33,8 @@ class HubState:
     setup: Any = None   # ModelSetup (kreator modeli: pobieranie w tle)
     installer: Any = None   # GameInstaller (gry z GitHuba)
     updates: Any = None     # UpdateChecker (nowe wersje gier z GitHuba)
+    selfupdate: Any = None  # SelfUpdater (nowa wersja samego Huba)
+    quit: Any = None        # () -> None: zamyka Huba (okno aplikacji albo serwer w trybie konsoli)
     loading: bool = True
     errors: dict[str, str] = field(default_factory=dict)
     started_at: float = field(default_factory=time.time)

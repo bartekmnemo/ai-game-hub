@@ -119,3 +119,7 @@ games:
   dirs: []                 # dodatkowe foldery z grami; zawsze sprawdzany jest folder games/ obok Huba
   github: []               # Twoje gry z GitHuba („autor/repo”), które Hub może zainstalować; wpisuj w config.local.yaml
   check_updates: true      # co 6 h pytaj GitHuba o nowe wersje zainstalowanych gier („✨ Nowa wersja”), bez pobierania
+
+update:
+  check: true              # przy starcie i co 6 h sprawdź, czy jest nowa wersja Huba (pasek „✨ Nowa wersja Huba”)
+  repo: bartekmnemo/ai-game-hub   # wydania (Releases) z plikiem AI-Game-Hub-Setup-X.Y.Z.exe
