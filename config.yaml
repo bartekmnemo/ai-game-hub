@@ -118,3 +118,4 @@ games:
   enabled: true            # Hub podaje gry pod /games/<id>/ (jeden adres i certyfikat dla gry i API)
   dirs: []                 # dodatkowe foldery z grami; zawsze sprawdzany jest folder games/ obok Huba
   github: []               # Twoje gry z GitHuba („autor/repo”), które Hub może zainstalować; wpisuj w config.local.yaml
+  check_updates: true      # co 6 h pytaj GitHuba o nowe wersje zainstalowanych gier („✨ Nowa wersja”), bez pobierania

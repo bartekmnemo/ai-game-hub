@@ -12,8 +12,8 @@ from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel
 
 from ..config import Settings, resource_dir
-from ..gameinstall import (GameInstaller, InstallError, allowed_repos, availability, find_git, games_dir, install_git,
-                           source_for)
+from ..gameinstall import (GameInstaller, InstallError, UpdateChecker, allowed_repos, availability, find_git, games_dir,
+                           install_git, load_sources, source_for)
 from ..games import Game, GameRegistry, media_type, qr_rows
 from ..security import is_external
 from ..tls import detect_lan_ipv4, phone_base_url
@@ -86,12 +86,14 @@ async def list_games(request: Request, refresh: bool = False) -> dict[str, Any]:
     """Lista wykrytych gier. Dla przeglądarki na tym PC także adres i kod QR dla telefonu."""
     games = []
     local = _is_local(request)
+    h = request.app.state.hub
     for g in registry(request).scan(force=refresh).values():
         item = g.public()
         info = connection_info(request, item["url"])
         item.update(phone_url=info["phone_url"], phone_url_plain=info["phone_url_plain"], qr=info["qr"])
         src = source_for(g.folder) if local else None
-        item["source"] = {"repo": src["repo"], "url": src["url"]} if src else None
+        upd = h.updates.status(g.folder.name, src) if src and h.updates else {"update": False, "checked_at": None}
+        item["source"] = {"repo": src["repo"], "url": src["url"], "update": upd["update"], "checked_at": upd["checked_at"]} if src else None
         games.append(item)
     lobby = connection_info(request, "/")
     return {"games": games, "lan": phone_base_url(request.app.state.hub.settings, request.app.state.hub.phones_active) is not None,
@@ -132,8 +134,26 @@ async def install_jobs(request: Request) -> dict[str, Any]:
     h = request.app.state.hub
     allowed = allowed_repos(h.settings.games.github)
     avail = await asyncio.to_thread(availability, allowed, registry(request).scan())
+    src = load_sources()
+    for a in avail:
+        d = a.pop("dir", None)
+        a["update"] = bool(d and h.updates and d in src and h.updates.status(d, src[d])["update"])
     return {"jobs": _installer(request).public_jobs(), "git": bool(find_git()), "git_install": dict(_GIT_JOB),
-            "games_dir": str(games_dir()), "available": avail}
+            "games_dir": str(games_dir()), "available": avail,
+            "updates_checking": bool(h.updates and h.updates.checking), "updates_checked_at": h.updates.last if h.updates else 0}
+
+
+@router.post("/api/games/check-updates")
+async def check_updates(request: Request) -> dict[str, Any]:
+    """Sprawdź teraz, czy zainstalowane gry mają nowe wersje na GitHubie (bez pobierania)."""
+    _local_only(request)
+    h = request.app.state.hub
+    if h.updates is None:
+        h.updates = UpdateChecker()
+    if h.updates.checking:
+        raise HTTPException(409, "Sprawdzanie już trwa.")
+    n = await asyncio.to_thread(h.updates.check_all)
+    return {"updates": n, "checked_at": h.updates.last}
 
 
 @router.post("/api/games/install", status_code=202)

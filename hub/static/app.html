@@ -188,6 +188,11 @@ details.dev[open] summary::after { transform: rotate(90deg); }
 .src button { padding: 0; border: 0; background: none; color: var(--dim); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .src button:hover { color: var(--text); } .src button.del:hover { color: var(--bad); }
 .src button:disabled { opacity: .5; cursor: default; text-decoration: none; }
+.src button.new { color: var(--warn); font-weight: 600; }
+.cover .newver { position: absolute; z-index: 2; top: 10px; left: 10px; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+  background: rgba(245,196,81,.95); color: #1b1606; box-shadow: 0 4px 14px rgba(0,0,0,.35); pointer-events: none; }
+.av .state.new { color: var(--warn); font-weight: 600; }
+.upd-row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--faint); margin: 6px 0 2px; }
 .avail { display: grid; gap: 10px; }
 .av { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--line); }
 .av .ic { width: 40px; height: 40px; flex: none; border-radius: 10px; display: grid; place-items: center; font-size: 22px; background: rgba(255,255,255,.05); }
@@ -290,6 +295,7 @@ details.dev[open] summary::after { transform: rotate(90deg); }
   <h2 id="add-title">Twoje gry</h2>
   <p class="sub">Gry z Twojej listy na GitHubie. Hub pobierze wybraną, sprawdzi ją i doda do biblioteki.</p>
   <div id="add-list" class="avail"></div>
+  <div class="upd-row"><button id="upd-check" class="btn" type="button">Sprawdź aktualizacje</button> <span id="upd-msg"></span></div>
   <div id="add-jobs" class="jobs"></div>
   <div id="add-git" class="hint warn" hidden>
     <b>Gry prywatne wymagają programu Git.</b> Publiczne gry pobierzesz i bez niego.
@@ -499,6 +505,11 @@ function gameCard(g) {
   body.append(actions);
   if (g.version) body.append(el('div', 'ver', `wersja ${g.version}`));
   if (g.source) body.append(sourceLine(g));
+  if (g.source && g.source.update) {
+    const nb = el('span', 'newver', '✨ Nowa wersja');
+    nb.title = 'Na GitHubie jest nowsza wersja tej gry. Kliknij „Aktualizuj” pod kafelkiem.';
+    cover.append(nb);
+  }
   card.append(cover, body);
   return card;
 }
@@ -958,7 +969,7 @@ const seenDone = new Set();
 function sourceLine(g) {
   const s = el('div', 'src');
   s.append(el('span', '', `z GitHuba: ${g.source.repo}`));
-  const up = el('button', '', 'Aktualizuj');
+  const up = el('button', g.source.update ? 'new' : '', g.source.update ? '✨ Aktualizuj do nowej wersji' : 'Aktualizuj');
   up.type = 'button';
   up.addEventListener('click', async () => {
     up.disabled = true;
@@ -1006,7 +1017,7 @@ function renderInstalls() {
       const tx = el('div', 'tx');
       tx.append(el('b', '', a.name), el('span', '', a.state === 'local' ? `${a.repo} · folder roboczy: ${a.folder}` : a.repo));
       row.append(el('div', 'ic', a.icon || '🎮'), tx);
-      if (a.state === 'installed') row.append(el('span', 'state', '✓ Zainstalowana'));
+      if (a.state === 'installed') row.append(a.update ? el('span', 'state new', '✨ Nowa wersja – zaktualizuj na kafelku') : el('span', 'state', '✓ Zainstalowana'));
       else if (a.state === 'local') row.append(el('span', 'state', '✓ W bibliotece'));
       else {
         const b = el('button', 'btn primary', busy.has(a.repo.toLowerCase()) ? 'Pobieram…' : 'Zainstaluj');
@@ -1023,6 +1034,10 @@ function renderInstalls() {
     }));
   }
   $('add-git').hidden = installs.git;
+  $('upd-check').disabled = !!installs.updates_checking;
+  const at = installs.updates_checked_at;
+  $('upd-msg').textContent = installs.updates_checking ? 'Sprawdzam…'
+    : at ? `ostatnio sprawdzone: ${new Date(at * 1000).toLocaleString('pl-PL', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric' })}` : '';
   const gi = installs.git_install || {};
   $('git-install').disabled = gi.status === 'running';
   $('git-msg').textContent = gi.message || '';
@@ -1055,6 +1070,16 @@ function openAdd() {
   openLayer($('add-modal'));
   pollInstalls();
 }
+$('upd-check').addEventListener('click', async () => {
+  $('upd-check').disabled = true;
+  $('upd-msg').textContent = 'Sprawdzam…';
+  try {
+    const r = await postJson('/api/games/check-updates', {});
+    toast(r.updates ? `Nowa wersja: ${r.updates} ${r.updates === 1 ? 'gra' : 'gry'}` : 'Wszystkie gry są aktualne');
+    await refreshGames(true);
+  } catch (err) { toast(err.message); }
+  pollInstalls();
+});
 $('git-install').addEventListener('click', async () => {
   try { const r = await postJson('/api/games/git/install', {}); if (r.message) toast(r.message); }
   catch (err) { toast(err.message); }

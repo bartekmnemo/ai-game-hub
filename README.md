@@ -168,6 +168,11 @@ do swojego folderu gier, sprawdza, czy to gra (`game.json` albo `index.html`), i
 Gra, która jest już w folderze roboczym z `games.dirs` (klon z GitHuba), jest oznaczona „✓ W bibliotece”. Na kafelku gry
 z GitHuba są **Aktualizuj** (pobiera najnowszą wersję) i **Usuń** (tylko gry zainstalowane przez Hub).
 
+Gdy na GitHubie jest nowsza wersja zainstalowanej gry, kafelek dostaje plakietkę **✨ Nowa wersja**, a przycisk zmienia się
+na **✨ Aktualizuj do nowej wersji**. Hub sprawdza to sam kilkanaście sekund po starcie i potem co 6 godzin (tylko numer
+ostatniego commita, bez pobierania plików i bez okna logowania); od razu — przyciskiem **Sprawdź aktualizacje** w oknie
+„Twoje gry”. Wyłączenie: `games.check_updates: false`. Bez internetu plakietka po prostu się nie pojawia.
+
 - **Prywatne repozytoria** pobiera Git (`git clone --depth 1`). Logowanie do GitHuba obsługuje okno Menedżera poświadczeń
   Gita — Hub nie widzi i nie zapisuje haseł ani tokenów. Brak Gita: przycisk **Zainstaluj Git** (oficjalny pakiet `Git.Git` z winget).
 - **Publiczne repozytoria** działają też bez Gita (archiwum ZIP z GitHuba).

@@ -165,6 +165,7 @@ class GamesCfg(BaseModel):
     dirs: list[str] = Field(default_factory=list)   # dodatkowe foldery z grami (poza games/ obok Huba)
     # repozytoria GitHub („autor/repo”), które Hub może zainstalować; tylko te - żadnych innych linków
     github: list[str] = Field(default_factory=list)
+    check_updates: bool = True   # co kilka godzin pytaj GitHuba o nowe wersje zainstalowanych gier (bez pobierania)
 
 
 class Settings(BaseModel):

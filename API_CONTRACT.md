@@ -288,7 +288,8 @@ i tylko wtedy, gdy działa nasłuch dla telefonów (domyślnie `https://<IP-PC>:
 | `GET /api/setup` | `hardware` (GPU, VRAM, RAM), `places` (foldery modeli i wolne miejsce), `ollama` (zainstalowana, działa, modele), `components` (`llm`/`stt`/`tts`/`vad`: `status`, `current`, `recommended`, dla `llm` także `choices`), `ready`, `jobs` (postęp pobierania), `model_scan`. |
 | `POST /api/setup/download` | `{"component": "llm"\|"stt"\|"tts"\|"vad", "model"?: "gemma4:12b-it-qat"}` → `202 {"status": "running"}` albo `{"status": "done"}`, gdy model już jest (wtedy nic nie pobiera). `507` przy braku miejsca. |
 | `POST /api/setup/ollama` | `{"action": "start"\|"install"}` — uruchamia albo instaluje Ollamę (winget). |
-| `GET /api/games/installs` | Zadania instalacji gier (`jobs`: `repo`, `action`, `status`, `percent`, `message`), `git` (czy jest Git), `games_dir`, `available` (gry z `games.github`: `repo`, `name`, `state` = `available`/`installed`/`local`). |
+| `GET /api/games/installs` | Zadania instalacji gier (`jobs`: `repo`, `action`, `status`, `percent`, `message`), `git` (czy jest Git), `games_dir`, `available` (gry z `games.github`: `repo`, `name`, `state` = `available`/`installed`/`local`, `update` = na GitHubie jest nowsza wersja), `updates_checking`, `updates_checked_at`. |
+| `POST /api/games/check-updates` | Sprawdza teraz, czy zainstalowane gry mają nowszą wersję na GitHubie (bez pobierania): `{"updates": liczba, "checked_at"}`. Wynik trafia też do `GET /api/games` jako `source.update`. Tylko z tego komputera. |
 | `POST /api/games/install` | `{"repo": "autor/gra"}` - tylko repozytorium z listy `games.github` → `202` zadanie. `400`: spoza listy albo już zainstalowana. |
 | `POST /api/games/{id}/update` | Pobiera najnowszą wersję gry zainstalowanej z GitHuba. |
 | `DELETE /api/games/{id}` | Usuwa grę zainstalowaną przez Hub (innych nie rusza). |

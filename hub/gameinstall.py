@@ -7,6 +7,8 @@
 - Instaluje WYŁĄCZNIE repozytoria z listy games.github (config.local.yaml) - żadnych dowolnych linków.
 - Hub zapamiętuje źródło w home/data/game_sources.json, więc umie grę zaktualizować i usunąć.
   Usuwa wyłącznie gry, które sam zainstalował (nigdy folderów z games.dirs).
+- UpdateChecker co jakiś czas pyta GitHuba o najnowszą wersję zainstalowanych gier (bez pobierania plików)
+  i oznacza te, które mają aktualizację („✨ Nowa wersja” w bibliotece).
 """
 from __future__ import annotations
 
@@ -136,7 +138,7 @@ def availability(allowed: list[str], games: dict) -> list[dict]:
             state = "local"
         else:
             state = "available"
-        out.append({"repo": full, "url": f"https://github.com/{full}", "state": state,
+        out.append({"repo": full, "url": f"https://github.com/{full}", "state": state, "dir": by_repo_inst.get(full.lower()),
                     "game_id": g.id if g else None, "name": g.name if g else full.split("/", 1)[1],
                     "icon": g.icon if g else "🎮", "folder": str(g.folder) if g else None})
     return out
@@ -421,6 +423,73 @@ def _download_zip(job: InstallJob, owner: str, repo: str, dest: Path) -> Optiona
             with z.open(info) as s, open(target, "wb") as f:
                 shutil.copyfileobj(s, f)
     return sha if sha and re.fullmatch(r"[0-9a-f]{7,40}", sha) else None
+
+
+# ---------------------------------------------------------------- sprawdzanie aktualizacji
+def remote_head(repo: str) -> Optional[str]:
+    """Najnowszy commit gałęzi domyślnej „autor/repo” na GitHubie albo None (brak sieci, brak dostępu).
+    Bez pobierania gry: `git ls-remote` (działa też dla prywatnych, gdy Git ma zapamiętane logowanie), a bez Gita
+    publiczne API GitHuba. W tle nigdy nie otwiera okna logowania - wtedy po prostu nie wiemy."""
+    git = find_git()
+    if git:
+        env = _git_env()
+        env["GCM_INTERACTIVE"] = "never"
+        try:
+            r = subprocess.run([git, "ls-remote", f"https://github.com/{repo}.git", "HEAD"], capture_output=True,
+                               text=True, timeout=30, env=env, creationflags=_NOWIN)
+            sha = (r.stdout.split() or [""])[0]
+            if r.returncode == 0 and re.fullmatch(r"[0-9a-f]{40}", sha):
+                return sha
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    try:
+        r = httpx.get(f"https://api.github.com/repos/{repo}/commits/HEAD", timeout=15,
+                      headers={"Accept": "application/vnd.github.sha", "User-Agent": "ai-game-hub"})
+        sha = r.text.strip()
+        return sha if r.status_code == 200 and re.fullmatch(r"[0-9a-f]{40}", sha) else None
+    except httpx.HTTPError:
+        return None
+
+
+def is_newer(local: Optional[str], remote: Optional[str]) -> bool:
+    """Czy na GitHubie jest inna (nowsza) wersja. Bez którejś z wartości nie wiemy, więc nie.
+    ZIP z codeload potrafi dać skrócony sha, dlatego porównujemy prefiksy."""
+    if not local or not remote:
+        return False
+    a, b = local.lower(), remote.lower()
+    return not (a.startswith(b) or b.startswith(a))
+
+
+class UpdateChecker:
+    """Pamięta najnowsze wersje gier zainstalowanych przez Hub: { folder: {"remote": sha, "checked_at": czas} }."""
+    INTERVAL = 6 * 3600
+
+    def __init__(self, head: Callable[[str], Optional[str]] = remote_head) -> None:
+        self.head = head
+        self.remote: dict[str, dict] = {}
+        self.checking = False
+        self.last = 0.0
+        self._lock = threading.Lock()
+
+    def check_all(self) -> int:
+        """Sprawdza wszystkie zainstalowane gry; zwraca, ile ma aktualizację."""
+        with self._lock:
+            self.checking = True
+            try:
+                for name, src in load_sources().items():
+                    if not (games_dir() / name).is_dir() or not src.get("repo"):
+                        continue
+                    sha = self.head(str(src["repo"]))
+                    if sha:   # błąd sieci nie kasuje tego, co już wiemy
+                        self.remote[name] = {"remote": sha, "checked_at": time.time()}
+                self.last = time.time()
+            finally:
+                self.checking = False
+        return sum(1 for n, s in load_sources().items() if self.status(n, s)["update"])
+
+    def status(self, name: str, src: dict) -> dict:
+        r = self.remote.get(name) or {}
+        return {"update": is_newer(src.get("commit"), r.get("remote")), "checked_at": r.get("checked_at")}
 
 
 def _friendly(e: Exception) -> str:

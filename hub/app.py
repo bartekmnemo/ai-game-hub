@@ -19,6 +19,7 @@ from .discovery import SPECS, discover
 from .engines.llm import OllamaClient
 from .engines.stt import SttEngine
 from .engines.tts import TtsEngine
+from .gameinstall import UpdateChecker
 from .games import GameRegistry
 from .memory.store import MemoryStore
 from .netcheck import NetMonitor
@@ -65,6 +66,19 @@ async def _load_tts(state: HubState) -> None:
 
 def _scan_marker():
     return home_dir() / "data" / "model_scan.json"
+
+
+async def _check_game_updates(state: HubState) -> None:
+    """W tle: kilkanaście sekund po starcie, potem co kilka godzin pyta GitHuba o nowe wersje zainstalowanych gier."""
+    await asyncio.sleep(20)   # najpierw niech wstaną silniki i okno
+    while True:
+        try:
+            n = await asyncio.to_thread(state.updates.check_all)
+            if n:
+                log.info("Gry z GitHuba: %d z nową wersją", n)
+        except Exception:   # noqa: BLE001 - sprawdzanie aktualizacji nie może położyć Huba
+            log.exception("Sprawdzanie aktualizacji gier nie powiodło się")
+        await asyncio.sleep(UpdateChecker.INTERVAL)
 
 
 async def _rescan_models(state: HubState, deep: bool = True) -> None:
@@ -154,6 +168,8 @@ def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
         state.refresh_models = lambda: _rescan_models(state, deep=False)
         app.state.hub = state
         loader = asyncio.create_task(_load_engines(state))
+        state.updates = UpdateChecker()
+        updater = asyncio.create_task(_check_game_updates(state)) if settings.games.check_updates else None
         if tunnel or settings.tunnel.enabled:
             state.tunnel = Tunnel(settings.tunnel, settings.server.port)
             await state.tunnel.start()
@@ -161,6 +177,8 @@ def create_app(settings: Settings, tunnel: bool = False) -> FastAPI:
             yield
         finally:
             loader.cancel()
+            if updater is not None:
+                updater.cancel()
             if state.setup is not None and getattr(state.setup, "ollama_proc", None) is not None:
                 from .ollama_proc import stop_ollama
                 stop_ollama(state.setup.ollama_proc)   # Ollama uruchomiona przez kreator

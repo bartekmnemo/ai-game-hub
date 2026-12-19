@@ -145,6 +145,41 @@ _tmp = _P(tempfile.mkdtemp()) / "gra"
 (_tmp / ".git" / "config").write_text('[remote "origin"]\n\turl = https://github.com/bartekmnemo/sandbox_AI-3d_Web.git\n', encoding="utf-8")
 check("folder roboczy rozpoznany po .git/config", repo_of_folder(_tmp) == "bartekmnemo/sandbox_AI-3d_Web")
 
+# ---- gry z GitHuba: „✨ Nowa wersja”
+import json as _json  # noqa: E402
+from hub.gameinstall import UpdateChecker, is_newer  # noqa: E402
+
+check("wersja: ten sam commit -> brak aktualizacji", not is_newer("a" * 40, "a" * 40))
+check("wersja: skrócony sha z ZIP-a = ten sam commit", not is_newer("abc1234", "abc1234" + "0" * 33))
+check("wersja: inny commit -> aktualizacja", is_newer("a" * 40, "b" * 40))
+check("wersja: brak danych (offline) -> bez plakietki", not is_newer("a" * 40, None) and not is_newer(None, "b" * 40))
+_saved_home = os.environ.get("AIGH_HOME")
+os.environ["AIGH_HOME"] = tempfile.mkdtemp()
+try:
+    from hub.gameinstall import games_dir as _gd, _sources_file as _sf  # noqa: E402
+    for n in ("stara", "nowa", "usunieta-recznie"):
+        if n != "usunieta-recznie":
+            (_gd() / n).mkdir(parents=True)
+    _sf().parent.mkdir(parents=True, exist_ok=True)
+    _sf().write_text(_json.dumps({"stara": {"repo": "a/stara", "commit": "1" * 40}, "nowa": {"repo": "a/nowa", "commit": "2" * 40},
+                                  "usunieta-recznie": {"repo": "a/x", "commit": "3" * 40}}), encoding="utf-8")
+    _asked: list[str] = []
+    _heads = {"a/stara": "9" * 40, "a/nowa": "2" * 40}
+    _uc = UpdateChecker(lambda r: (_asked.append(r), _heads.get(r))[1])
+    check("aktualizacje: liczy tylko grę z nowszą wersją", _uc.check_all() == 1)
+    check("aktualizacje: nie pyta o gry, których folderu już nie ma", "a/x" not in _asked)
+    check("aktualizacje: plakietka tylko przy starej wersji",
+          _uc.status("stara", {"commit": "1" * 40})["update"] and not _uc.status("nowa", {"commit": "2" * 40})["update"])
+    _heads.clear()   # brak internetu: nie kasujemy tego, co już wiemy
+    _uc.check_all()
+    check("aktualizacje: brak sieci nie gasi plakietki", _uc.status("stara", {"commit": "1" * 40})["update"])
+    check("aktualizacje: po aktualizacji plakietka znika", not _uc.status("stara", {"commit": "9" * 40})["update"])
+finally:
+    if _saved_home is None:
+        os.environ.pop("AIGH_HOME", None)
+    else:
+        os.environ["AIGH_HOME"] = _saved_home
+
 # ---- kod parowania nie trafia do logów
 check("logi: api_key ukryty", redact('GET /games/x/?api_key=Tajny123&a=1 HTTP') == 'GET /games/x/?api_key=***&a=1 HTTP')
 check("logi: game_key ukryty", "Sekret" not in redact("wss://h/ws?game_key=Sekret"))
