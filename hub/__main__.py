@@ -177,6 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--port", type=int, help="port dla tego komputera (domyślnie 8000)")
     p.add_argument("--phone-port", type=int, help="port HTTPS dla telefonów (domyślnie 8001)")
     p.add_argument("--host")
+    p.add_argument("--after-update", action="store_true", help=argparse.SUPPRESS)   # uruchomienie przez instalator po samoaktualizacji
     sub = p.add_subparsers(dest="cmd")
     m = sub.add_parser("models", help="wykrywanie modeli")
     m.add_argument("action", choices=["scan"])

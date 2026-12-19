@@ -171,6 +171,7 @@ class Desktop:
         self.game_windows: list = []
         self.api: Optional[Api] = None
         self._closing = False
+        self._booted = False
 
     def hub_state(self):
         if self.servers is None:
@@ -191,6 +192,8 @@ class Desktop:
         from .ollama_proc import start_ollama
         from .server import HubServers, port_busy
 
+        self._booted = True
+        log.info("Okno gotowe - uruchamiam Huba")
         port = self.settings.server.port
         try:
             if port_busy(port, self.settings.server.host):
@@ -262,7 +265,22 @@ class Desktop:
 
     # ---------------- okno
     def run(self) -> int:
+        import threading
+
         import webview
+
+        from .version import __version__
+
+        log.info("AI Game Hub %s: otwieram okno%s", __version__, " (po aktualizacji)" if getattr(self.args, "after_update", False) else "")
+        if getattr(self.args, "after_update", False):
+            _wait_for_previous_instance()
+
+        def watchdog() -> None:   # diagnostyka: okno (WebView2) nie wystartowało
+            if not self._booted and not self._closing:
+                log.warning("Okno nie wystartowało w 30 s (WebView2 nie odpowiada) - zamknij aplikację i uruchom ją ponownie")
+        wd = threading.Timer(30, watchdog)
+        wd.daemon = True   # nie trzyma procesu przy zamykaniu
+        wd.start()
 
         # mikrofon w oknie: zgoda dla stron Huba (patch musi być przed utworzeniem WebView2)
         _allow_microphone_for_local_pages(self.settings.server.port)
@@ -283,6 +301,40 @@ class Desktop:
             self._closing = True
             self.shutdown()
         return 0
+
+
+def _wait_for_previous_instance(timeout: float = 30.0) -> None:
+    """Po samoaktualizacji: poczekaj, aż poprzednia wersja i procesy jej okna (WebView2 z naszym profilem) całkiem się zamkną.
+    Nowe okno na zablokowanym profilu WebView2 potrafi zawisnąć na ekranie startowym."""
+    import time
+
+    import psutil
+
+    me = os.getpid()
+    profile = str(home_dir() / "data" / "webview").lower()
+
+    def others() -> list:
+        out = []
+        for p in psutil.process_iter(["pid", "name"]):
+            name = (p.info.get("name") or "").lower()
+            if p.info["pid"] == me:
+                continue
+            try:
+                if name == "ai-game-hub.exe" or (name == "msedgewebview2.exe" and profile in " ".join(p.cmdline()).lower()):
+                    out.append(p)
+            except (psutil.Error, OSError):
+                continue
+        return out
+
+    deadline = time.time() + timeout
+    left = others()
+    if left:
+        log.info("Czekam, aż poprzednia wersja się zamknie (%d proc.)", len(left))
+    while left and time.time() < deadline:
+        time.sleep(0.5)
+        left = others()
+    if left:
+        log.warning("Poprzednia wersja nadal działa po %d s - uruchamiam mimo to", int(timeout))
 
 
 def run_desktop(args: Any, setup_logging: Optional[Callable[[str, bool], None]] = None) -> int:

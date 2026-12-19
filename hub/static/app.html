@@ -468,13 +468,27 @@ document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('cli
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLayers(); });
 
 let phoneUrl = '';
-function showPhone(title, sub, url, rows) {
-  $('phone-title').textContent = title;
-  $('phone-sub').textContent = sub;
+let phoneFor = null; // co pokazuje otwarte okno z kodem: 'lobby' albo id gry (żeby odświeżyć kod po zmianie adresu IP)
+function paintPhone(url, rows) {
+  if (url === phoneUrl) return;
   $('phone-qr').replaceChildren(qrSvg(rows));
   phoneUrl = url;
   $('phone-url').textContent = url.replace(/\?api_key=.*$/, '');
+}
+function showPhone(title, sub, url, rows, target = 'lobby') {
+  $('phone-title').textContent = title;
+  $('phone-sub').textContent = sub;
+  phoneUrl = '';
+  paintPhone(url, rows);
+  phoneFor = target;
   openLayer($('phone-modal'));
+}
+/** Komputer dostał nowy adres w Wi-Fi (np. po ponownym połączeniu): otwarty kod QR od razu pokazuje nowy adres. */
+function refreshPhone() {
+  if (!phoneFor || !$('phone-modal').classList.contains('open') || !data) return;
+  if (phoneFor === 'lobby') { if (data.lobby_qr) paintPhone(data.lobby_phone_url, data.lobby_qr); return; }
+  const g = (data.games || []).find((x) => x.id === phoneFor);
+  if (g && g.qr && g.phone_url) paintPhone(g.phone_url, g.qr);
 }
 $('copy-btn').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(phoneUrl); toast('Skopiowano link (z kodem parowania)'); }
@@ -524,7 +538,7 @@ function gameCard(g) {
     ph.type = 'button';
     ph.title = 'Zagraj na telefonie';
     ph.setAttribute('aria-label', `Zagraj na telefonie: ${g.name}`);
-    ph.addEventListener('click', () => showPhone(g.name, 'Zeskanuj kod, a gra otworzy się na telefonie.', g.phone_url, g.qr));
+    ph.addEventListener('click', () => showPhone(g.name, 'Zeskanuj kod, a gra otworzy się na telefonie.', g.phone_url, g.qr, g.id));
     actions.append(ph);
   }
   body.append(actions);
@@ -1128,7 +1142,9 @@ function renderHubUpdate() {
   if (!u) return;
   const busy = u.status === 'downloading' || u.status === 'installing';
   $('upd-btn').hidden = !u.available;
-  $('upd-btn-lbl').textContent = u.latest ? `Nowa wersja Huba ${u.latest}` : 'Nowa wersja Huba';
+  $('upd-btn').disabled = busy;
+  $('upd-btn-lbl').textContent = busy ? `Aktualizuję Huba… ${Math.round(u.percent || 0)}%`
+    : u.can_install ? `Zaktualizuj Huba do ${u.latest}` : `Nowa wersja Huba ${u.latest}`;
   const at = u.checked_at ? new Date(u.checked_at * 1000).toLocaleString('pl-PL', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric' }) : '';
   const plain = /^Masz najnowszą/.test(u.message || '') ? 'To najnowsza wersja.' : (u.message || '');
   $('ver-desc').textContent = `Masz wersję ${u.current}. ` + (u.available ? `Na GitHubie jest ${u.latest}.` : plain)
@@ -1160,10 +1176,20 @@ async function pollHubUpdate() {
   } catch { /* Hub się zamyka przy aktualizacji albo chwilowo go nie ma */ }
   renderHubUpdate();
   const busy = hubUpd && ['checking', 'downloading', 'installing'].includes(hubUpd.status);
-  hubUpdTimer = setTimeout(pollHubUpdate, busy ? 800 : 60000);
+  // tuż po starcie Hub dopiero sprawdza GitHuba: pytaj co 2 s, aż sprawdzenie się skończy, żeby przycisk pojawił się od razu
+  const pending = !hubUpd || !hubUpd.checked_at;
+  hubUpdTimer = setTimeout(pollHubUpdate, busy ? 800 : pending ? 2000 : 60000);
 }
 function openHubUpdate() { closeLayers(); openLayer($('hubupd-modal')); pollHubUpdate(); }
-$('upd-btn').addEventListener('click', openHubUpdate);
+/** Jeden przycisk w nagłówku: od razu pobiera i instaluje (postęp na przycisku i w oknie). Bez instalacji (wersja przenośna) - okno z opisem. */
+async function startHubUpdate() {
+  if (!hubUpd || !hubUpd.can_install) { openHubUpdate(); return; }
+  $('upd-btn').disabled = true;
+  try { hubUpd = await postJson('/api/app/update/install', {}); } catch (err) { toast(err.message); openHubUpdate(); }
+  renderHubUpdate();
+  pollHubUpdate();
+}
+$('upd-btn').addEventListener('click', startHubUpdate);
 $('ver-open').addEventListener('click', openHubUpdate);
 $('ver-check').addEventListener('click', async () => {
   $('ver-check').disabled = true;
@@ -1192,6 +1218,7 @@ async function refreshGames(force = false) {
       data = JSON.parse(text);
       renderGames();
       renderChrome();
+      refreshPhone();
     }
   } catch {
     if (!data) $('list').replaceChildren();

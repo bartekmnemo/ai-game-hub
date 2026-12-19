@@ -159,13 +159,15 @@ Numer wersji jest w jednym miejscu: **`hub/version.py`**. Z niego korzystają ok
 ### Aktualizacja Huba (samoaktualizacja)
 
 Hub zaraz po starcie, potem co godzinę i przy każdym powrocie do okna Huba (najwyżej raz na 15 minut) sprawdza najnowsze wydanie (Releases) repozytorium z `update.repo`
-(bez logowania i bez pobierania plików). Gdy jest nowsza wersja, w nagłówku pojawia się **✨ Nowa wersja Huba X.Y.Z**
-(także **⚙️ Ustawienia → Wersja Huba → Sprawdź aktualizacje**). **Zaktualizuj teraz**:
+(bez logowania i bez pobierania plików). Gdy jest nowsza wersja, kilka sekund po starcie w nagłówku pojawia się przycisk
+**✨ Zaktualizuj Huba do X.Y.Z** — jedno kliknięcie (postęp widać na przycisku; opis zmian: **⚙️ Ustawienia → Wersja Huba**):
 
 1. pobiera wyłącznie plik `AI-Game-Hub-Setup-X.Y.Z.exe` z `github.com/<repo>/releases/download/vX.Y.Z/` do świeżego folderu w `%TEMP%`,
 2. sprawdza jego **sumę SHA-256** z tą, którą GitHub podaje przy pliku wydania — wydanie bez sumy albo plik z inną sumą jest odrzucany,
 3. uruchamia instalator w trybie cichym (Windows raz pyta o zgodę administratora), Hub się zamyka, a instalator po skończeniu
-   **sam uruchamia nową wersję**. Gry, ustawienia i pamięć postaci zostają.
+   **sam uruchamia nową wersję**. Gry, ustawienia i pamięć postaci zostają. Instalator czeka, aż stara wersja całkiem
+   się zamknie, a nowa — aż znikną procesy starego okna (inaczej okno potrafiło zawisnąć na ekranie startowym).
+   Okienko zgody Windows (UAC) jest jedyne i nie da się go pominąć: Hub jest zainstalowany w `Program Files`.
 
 Instaluje się tylko wersja zainstalowana instalatorem. Wersja przenośna i tryb deweloperski pokazują nową wersję i link do wydania.
 Funkcje aktualizacji (jak instalowanie gier) działają tylko z tego komputera i tylko z własnej strony Huba — żądanie z obcej

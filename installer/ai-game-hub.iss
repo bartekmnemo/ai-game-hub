@@ -64,12 +64,47 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{
 ; Start jako zwykły użytkownik (nie administrator), żeby dane trafiły do jego folderu.
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; Samoaktualizacja z Huba (tryb cichy): po instalacji uruchom nową wersję od razu
-Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilent
+Filename: "{app}\{#AppExe}"; Parameters: "--after-update"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#FwRule}"""; Flags: runhidden; RunOnceId: "DelFwRule"
 
 [Code]
+// Samoaktualizacja (tryb cichy): Hub zamyka się sam po uruchomieniu instalatora. Poczekaj, aż skończy (razem z procesami
+// okna WebView2), zamiast pozwolić Windows zamknąć go na siłę - wymuszone zamknięcie zostawiało zablokowany profil okna
+// i nowa wersja wisiała na ekranie startowym.
+function HubStillRunning(): Boolean;
+var
+  Locator, Svc, Res: Variant;
+begin
+  Result := False;
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Svc := Locator.ConnectServer('.', 'root\CIMV2');
+    Res := Svc.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''{#AppExe}'' OR ' +
+      '(Name = ''msedgewebview2.exe'' AND CommandLine LIKE ''%AI Game Hub%webview%'')');
+    Result := Res.Count > 0;
+  except
+    Result := False;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  if WizardSilent then
+  begin
+    I := 0;
+    while HubStillRunning() and (I < 60) do
+    begin
+      Sleep(500);
+      I := I + 1;
+    end;
+  end;
+end;
+
 function InitializeSetup(): Boolean;
 var
   Version: String;

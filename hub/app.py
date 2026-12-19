@@ -85,7 +85,7 @@ async def _check_game_updates(state: HubState) -> None:
 
 async def _check_hub_update(state: HubState) -> None:
     """W tle: zaraz po starcie, potem co godzinę sprawdza, czy na GitHubie jest nowa wersja Huba."""
-    await asyncio.sleep(8)
+    await asyncio.sleep(2)
     while True:
         try:
             await asyncio.to_thread(state.selfupdate.check)
