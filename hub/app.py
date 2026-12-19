@@ -84,14 +84,18 @@ async def _check_game_updates(state: HubState) -> None:
 
 
 async def _check_hub_update(state: HubState) -> None:
-    """W tle: zaraz po starcie, potem co godzinę sprawdza, czy na GitHubie jest nowa wersja Huba."""
+    """W tle: zaraz po starcie, potem co godzinę sprawdza, czy na GitHubie jest nowa wersja Huba.
+    Nieudane sprawdzenie (np. Wi-Fi jeszcze się łączy) powtarza po minucie, a nie dopiero po godzinie."""
     await asyncio.sleep(2)
+    retries = 0
     while True:
         try:
             await asyncio.to_thread(state.selfupdate.check)
         except Exception:   # noqa: BLE001 - sprawdzanie aktualizacji nie może położyć Huba
             log.exception("Sprawdzanie wersji Huba nie powiodło się")
-        await asyncio.sleep(HUB_UPDATE_INTERVAL)
+        failed = bool(getattr(state.selfupdate, "failed", False))
+        retries = retries + 1 if failed else 0
+        await asyncio.sleep(60 if failed and retries <= 10 else HUB_UPDATE_INTERVAL)
 
 
 async def _rescan_models(state: HubState, deep: bool = True) -> None:

@@ -126,6 +126,7 @@ class SelfUpdater:
     latest: Optional[dict] = None   # opis najnowszego wydania, gdy jest nowsze niż ta wersja
     checked_at: float = 0.0
     installer: Optional[Path] = None
+    failed: bool = False          # ostatnie sprawdzenie się nie udało (sieć, limit GitHuba) - spróbuj wkrótce ponownie
     quit: Optional[Callable[[], None]] = None   # zamyka Huba (okno albo serwer) po uruchomieniu instalatora
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -135,13 +136,14 @@ class SelfUpdater:
         return {"current": __version__, "available": bool(self.latest), "latest": lt.get("version"),
                 "notes": lt.get("notes", ""), "page": lt.get("page"), "size": lt.get("size"),
                 "status": self.status, "message": self.message, "percent": self.percent,
-                "checked_at": self.checked_at, "can_install": can, "reason": why}
+                "checked_at": self.checked_at, "failed": self.failed, "can_install": can, "reason": why}
 
     # -- sprawdzanie
     def check(self) -> dict:
         if self.status in ("downloading", "installing"):
             return self.public()
         self.status, self.message = "checking", "Sprawdzam…"
+        self.failed = False
         try:
             rel = self.fetch(self.repo)
             self.latest = rel if is_newer(rel["version"]) else None
@@ -152,9 +154,12 @@ class SelfUpdater:
                 log.info("Samoaktualizacja: dostępna wersja %s (masz %s)", rel["version"], __version__)
         except ValueError as e:
             self.status, self.message = "idle", str(e)   # brak wydania / sieci to nie błąd aplikacji
+            self.failed = True
+            log.warning("Sprawdzanie wersji Huba: %s", e)
         except Exception as e:   # noqa: BLE001
             log.exception("Sprawdzanie aktualizacji Huba nie powiodło się")
             self.status, self.message = "idle", f"Nie udało się sprawdzić ({type(e).__name__})."
+            self.failed = True
         self.checked_at = time.time()
         return self.public()
 

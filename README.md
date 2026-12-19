@@ -159,8 +159,10 @@ Numer wersji jest w jednym miejscu: **`hub/version.py`**. Z niego korzystają ok
 ### Aktualizacja Huba (samoaktualizacja)
 
 Hub zaraz po starcie, potem co godzinę i przy każdym powrocie do okna Huba (najwyżej raz na 15 minut) sprawdza najnowsze wydanie (Releases) repozytorium z `update.repo`
-(bez logowania i bez pobierania plików). Gdy jest nowsza wersja, kilka sekund po starcie w nagłówku pojawia się przycisk
-**✨ Zaktualizuj Huba do X.Y.Z** — jedno kliknięcie (postęp widać na przycisku; opis zmian: **⚙️ Ustawienia → Wersja Huba**):
+(bez logowania i bez pobierania plików). W nagłówku zawsze jest przycisk wersji: **✓ Hub X.Y.Z · sprawdź** (kliknięcie
+sprawdza od razu i pokazuje wynik). Nieudane sprawdzenie (np. Wi-Fi jeszcze się łączy) Hub powtarza po minucie. Gdy jest
+nowsza wersja, kilka sekund po starcie ten przycisk zmienia się w **✨ Zaktualizuj Huba do X.Y.Z** — jedno kliknięcie
+(postęp widać na przycisku; opis zmian: **⚙️ Ustawienia → Wersja Huba**):
 
 1. pobiera wyłącznie plik `AI-Game-Hub-Setup-X.Y.Z.exe` z `github.com/<repo>/releases/download/vX.Y.Z/` do świeżego folderu w `%TEMP%`,
 2. sprawdza jego **sumę SHA-256** z tą, którą GitHub podaje przy pliku wydania — wydanie bez sumy albo plik z inną sumą jest odrzucany,

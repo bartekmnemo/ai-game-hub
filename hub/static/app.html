@@ -172,6 +172,7 @@ details.dev[open] summary::after { transform: rotate(90deg); }
 .jobmsg { margin-top: 4px; font-size: 12.5px; color: var(--dim); }
 .jobmsg.bad { color: var(--bad); }
 .upd-btn { border-color: rgba(251,191,36,.55); color: #fde68a; font-weight: 700; }
+.upd-btn.cur { border-color: var(--line); color: var(--dim); font-weight: 600; }
 .upd-notes { margin: 10px 0 0; padding: 10px 12px; max-height: 180px; overflow: auto; white-space: pre-wrap; border-radius: 12px;
   background: var(--bg2); border: 1px solid var(--line); font-size: 13px; color: var(--dim); }
 .upd-ver { color: var(--dim); font-size: 13.5px; }
@@ -221,6 +222,7 @@ details.dev[open] summary::after { transform: rotate(90deg); }
 .toast.show { opacity: 1; }
 
 @media (max-width: 640px) {
+  .top .upd-btn.cur { display: none; }
   .brand .name { display: none; }
   .top .phone-btn .lbl { display: none; }
   .cover .title h2 { font-size: 18px; }
@@ -235,7 +237,7 @@ details.dev[open] summary::after { transform: rotate(90deg); }
   <div class="brand"><div class="logo" aria-hidden="true">🎮</div><span class="name">AI Game Hub</span></div>
   <div class="spacer"></div>
   <span id="status" class="pill" role="status"><i></i><span>Łączę…</span></span>
-  <button id="upd-btn" class="btn upd-btn" type="button" hidden>✨ <span id="upd-btn-lbl">Nowa wersja Huba</span></button>
+  <button id="upd-btn" class="btn upd-btn cur" type="button" hidden><span id="upd-btn-lbl">Sprawdzam aktualizacje…</span></button>
   <button id="phone-btn" class="btn phone-btn" type="button" hidden><span aria-hidden="true">📱</span><span class="lbl">Połącz telefon</span></button>
   <button id="settings-btn" class="btn icon" type="button" aria-label="Ustawienia" title="Ustawienia" hidden>⚙️</button>
 </header>
@@ -1141,10 +1143,18 @@ function renderHubUpdate() {
   const u = hubUpd;
   if (!u) return;
   const busy = u.status === 'downloading' || u.status === 'installing';
-  $('upd-btn').hidden = !u.available;
-  $('upd-btn').disabled = busy;
-  $('upd-btn-lbl').textContent = busy ? `Aktualizuję Huba… ${Math.round(u.percent || 0)}%`
-    : u.can_install ? `Zaktualizuj Huba do ${u.latest}` : `Nowa wersja Huba ${u.latest}`;
+  // przycisk wersji jest zawsze w nagłówku: aktualna wersja (kliknij = sprawdź), sprawdzanie, albo jeden klik do aktualizacji
+  const checking = u.status === 'checking' || !u.checked_at;
+  const btn = $('upd-btn');
+  btn.hidden = false;
+  btn.disabled = busy || checking;
+  btn.classList.toggle('cur', !u.available);
+  btn.title = u.available ? (u.notes || '') : (u.message || '');
+  $('upd-btn-lbl').textContent = busy ? `✨ Aktualizuję Huba… ${Math.round(u.percent || 0)}%`
+    : u.available ? (u.can_install ? `✨ Zaktualizuj Huba do ${u.latest}` : `✨ Nowa wersja Huba ${u.latest}`)
+    : checking ? '🔄 Sprawdzam aktualizacje…'
+    : u.failed ? `Hub ${u.current} · ⚠️ sprawdź ponownie`
+    : `✓ Hub ${u.current} · sprawdź`;
   const at = u.checked_at ? new Date(u.checked_at * 1000).toLocaleString('pl-PL', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric' }) : '';
   const plain = /^Masz najnowszą/.test(u.message || '') ? 'To najnowsza wersja.' : (u.message || '');
   $('ver-desc').textContent = `Masz wersję ${u.current}. ` + (u.available ? `Na GitHubie jest ${u.latest}.` : plain)
@@ -1172,6 +1182,7 @@ async function pollHubUpdate() {
   clearTimeout(hubUpdTimer);
   try {
     const r = await fetch('/api/app/update', { cache: 'no-store' });
+    if (r.status === 403) { $('upd-btn').hidden = true; return; } // telefon: aktualizacje są tylko na komputerze z Hubem
     if (r.ok) hubUpd = await r.json();
   } catch { /* Hub się zamyka przy aktualizacji albo chwilowo go nie ma */ }
   renderHubUpdate();
@@ -1182,7 +1193,17 @@ async function pollHubUpdate() {
 }
 function openHubUpdate() { closeLayers(); openLayer($('hubupd-modal')); pollHubUpdate(); }
 /** Jeden przycisk w nagłówku: od razu pobiera i instaluje (postęp na przycisku i w oknie). Bez instalacji (wersja przenośna) - okno z opisem. */
+async function checkHubNow() {
+  $('upd-btn').disabled = true;
+  $('upd-btn-lbl').textContent = '🔄 Sprawdzam aktualizacje…';
+  try {
+    hubUpd = await postJson('/api/app/update/check', {});
+    toast(hubUpd.available ? `✨ Jest nowa wersja Huba: ${hubUpd.latest}` : (hubUpd.message || 'Masz najnowszą wersję'));
+  } catch (err) { toast(err.message); }
+  renderHubUpdate();
+}
 async function startHubUpdate() {
+  if (hubUpd && !hubUpd.available) { checkHubNow(); return; }
   if (!hubUpd || !hubUpd.can_install) { openHubUpdate(); return; }
   $('upd-btn').disabled = true;
   try { hubUpd = await postJson('/api/app/update/install', {}); } catch (err) { toast(err.message); openHubUpdate(); }
@@ -1191,15 +1212,7 @@ async function startHubUpdate() {
 }
 $('upd-btn').addEventListener('click', startHubUpdate);
 $('ver-open').addEventListener('click', openHubUpdate);
-$('ver-check').addEventListener('click', async () => {
-  $('ver-check').disabled = true;
-  $('ver-desc').textContent = 'Sprawdzam…';
-  try {
-    hubUpd = await postJson('/api/app/update/check', {});
-    toast(hubUpd.available ? `Jest nowa wersja Huba: ${hubUpd.latest}` : (hubUpd.message || 'Masz najnowszą wersję'));
-  } catch (err) { toast(err.message); }
-  renderHubUpdate();
-});
+$('ver-check').addEventListener('click', () => { $('ver-desc').textContent = 'Sprawdzam…'; checkHubNow(); });
 $('hubupd-go').addEventListener('click', async () => {
   $('hubupd-go').disabled = true;
   try { hubUpd = await postJson('/api/app/update/install', {}); } catch (err) { toast(err.message); }
