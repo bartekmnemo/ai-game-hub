@@ -155,8 +155,17 @@ Zmienna `AIGH_HOME` wymusza inny folder (testy, osobne profile).
 
 ### Gry z GitHuba
 
-Kafelek **+ Dodaj grę** w bibliotece: wklej link do repozytorium (`https://github.com/autor/gra`), a Hub pobierze grę
-do swojego folderu gier, sprawdzi, czy to gra (`game.json` albo `index.html`), i doda ją do biblioteki. Na kafelku gry
+Kafelek **+ Dodaj grę** w bibliotece pokazuje Twoje gry z listy `games.github` w `config.local.yaml`:
+
+```yaml
+games:
+  github:
+  - autor/gra
+```
+
+Hub instaluje **wyłącznie** repozytoria z tej listy (dowolnego linku wkleić się nie da). Wybraną grę pobiera
+do swojego folderu gier, sprawdza, czy to gra (`game.json` albo `index.html`), i dodaje ją do biblioteki.
+Gra, która jest już w folderze roboczym z `games.dirs` (klon z GitHuba), jest oznaczona „✓ W bibliotece”. Na kafelku gry
 z GitHuba są **Aktualizuj** (pobiera najnowszą wersję) i **Usuń** (tylko gry zainstalowane przez Hub).
 
 - **Prywatne repozytoria** pobiera Git (`git clone --depth 1`). Logowanie do GitHuba obsługuje okno Menedżera poświadczeń

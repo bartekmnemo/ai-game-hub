@@ -12,7 +12,8 @@ from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel
 
 from ..config import Settings, resource_dir
-from ..gameinstall import GameInstaller, InstallError, find_git, games_dir, install_git, source_for
+from ..gameinstall import (GameInstaller, InstallError, allowed_repos, availability, find_git, games_dir, install_git,
+                           source_for)
 from ..games import Game, GameRegistry, media_type, qr_rows
 from ..security import is_external
 from ..tls import detect_lan_ipv4, phone_base_url
@@ -113,7 +114,8 @@ def _installer(request: Request) -> GameInstaller:
     h = request.app.state.hub
     if getattr(h, "installer", None) is None:
         reg = registry(request)
-        h.installer = GameInstaller(lambda: {g.id: g.folder for g in reg.scan(force=True).values()})
+        h.installer = GameInstaller(lambda: {g.id: g.folder for g in reg.scan(force=True).values()},
+                                    lambda: allowed_repos(h.settings.games.github))
     return h.installer
 
 
@@ -121,21 +123,24 @@ _GIT_JOB: dict[str, Any] = {"status": "idle", "message": ""}
 
 
 class InstallReq(BaseModel):
-    url: str
+    repo: str   # „autor/repo” z listy games.github
 
 
 @router.get("/api/games/installs")
 async def install_jobs(request: Request) -> dict[str, Any]:
     _local_only(request)
+    h = request.app.state.hub
+    allowed = allowed_repos(h.settings.games.github)
+    avail = await asyncio.to_thread(availability, allowed, registry(request).scan())
     return {"jobs": _installer(request).public_jobs(), "git": bool(find_git()), "git_install": dict(_GIT_JOB),
-            "games_dir": str(games_dir())}
+            "games_dir": str(games_dir()), "available": avail}
 
 
 @router.post("/api/games/install", status_code=202)
 async def install_game(req: InstallReq, request: Request) -> dict[str, Any]:
     _local_only(request)
     try:
-        job = _installer(request).install(req.url[:500])
+        job = _installer(request).install(req.repo[:300])
     except InstallError as e:
         raise HTTPException(400, str(e)) from e
     return job.public()

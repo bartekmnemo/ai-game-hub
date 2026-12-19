@@ -4,6 +4,7 @@
   (okno logowania GitHuba) - Hub nie widzi i nie zapisuje żadnych haseł ani tokenów.
 - Bez Gita: publiczne repozytoria jako archiwum ZIP z codeload.github.com.
 - Po pobraniu sprawdzamy, czy to gra dla Huba (game.json albo index.html); jeśli nie - folder jest usuwany.
+- Instaluje WYŁĄCZNIE repozytoria z listy games.github (config.local.yaml) - żadnych dowolnych linków.
 - Hub zapamiętuje źródło w home/data/game_sources.json, więc umie grę zaktualizować i usunąć.
   Usuwa wyłącznie gry, które sam zainstalował (nigdy folderów z games.dirs).
 """
@@ -90,6 +91,57 @@ def source_for(folder: Path) -> Optional[dict]:
     return load_sources().get(folder.name)
 
 
+def allowed_repos(entries: list[str]) -> list[str]:
+    """games.github -> ['autor/repo', …] (bez duplikatów; błędne wpisy są pomijane z ostrzeżeniem)."""
+    out: list[str] = []
+    for e in entries or []:
+        try:
+            o, r = parse_repo(str(e))
+        except InstallError:
+            log.warning("games.github: pomijam niepoprawny wpis %r", e)
+            continue
+        if f"{o}/{r}".lower() not in {x.lower() for x in out}:
+            out.append(f"{o}/{r}")
+    return out
+
+
+def repo_of_folder(folder: Path) -> Optional[str]:
+    """'autor/repo', gdy folder to klon z GitHuba (czyta .git/config, bez uruchamiania gita)."""
+    try:
+        text = (folder / ".git" / "config").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    m = re.search(rf"url\s*=\s*(?:https://(?:[^@/\s]+@)?github\.com/|git@github\.com:)({NAME_RE})/({NAME_RE})", text)
+    if not m:
+        return None
+    repo = m.group(2)[:-4] if m.group(2).lower().endswith(".git") else m.group(2)
+    return f"{m.group(1)}/{repo}"
+
+
+def availability(allowed: list[str], games: dict) -> list[dict]:
+    """Stan każdej gry z listy: installed (zainstalowana przez Hub), local (jest w folderze roboczym) albo available."""
+    src = load_sources()
+    by_repo_inst = {str(v.get("repo", "")).lower(): k for k, v in src.items() if (games_dir() / k).is_dir()}
+    by_repo_game = {}
+    for g in games.values():
+        r = repo_of_folder(g.folder)
+        if r:
+            by_repo_game.setdefault(r.lower(), g)
+    out = []
+    for full in allowed:
+        g = by_repo_game.get(full.lower())
+        if full.lower() in by_repo_inst:
+            state = "installed"
+        elif g is not None:
+            state = "local"
+        else:
+            state = "available"
+        out.append({"repo": full, "url": f"https://github.com/{full}", "state": state,
+                    "game_id": g.id if g else None, "name": g.name if g else full.split("/", 1)[1],
+                    "icon": g.icon if g else "🎮", "folder": str(g.folder) if g else None})
+    return out
+
+
 def find_git() -> Optional[str]:
     g = shutil.which("git")
     if g:
@@ -130,9 +182,11 @@ class InstallJob:
 
 
 class GameInstaller:
-    def __init__(self, known_ids: Callable[[], dict[str, Path]]) -> None:
-        """known_ids() -> {id gry: folder} dla gier, które Hub już widzi (żeby nie zdublować gry)."""
+    def __init__(self, known_ids: Callable[[], dict[str, Path]], allowed: Callable[[], list[str]] = list) -> None:
+        """known_ids() -> {id gry: folder} dla gier, które Hub już widzi (żeby nie zdublować gry);
+        allowed() -> repozytoria „autor/repo”, które wolno instalować (games.github)."""
         self.known_ids = known_ids
+        self.allowed = allowed
         self.jobs: dict[str, InstallJob] = {}
         self._lock = threading.Lock()
         self._n = 0
@@ -164,6 +218,8 @@ class GameInstaller:
     def install(self, url: str) -> InstallJob:
         owner, repo = parse_repo(url)
         full = f"{owner}/{repo}"
+        if full.lower() not in {a.lower() for a in self.allowed()}:
+            raise InstallError("Hub instaluje tylko gry z Twojej listy (games.github w config.local.yaml).")
         for name, src in load_sources().items():
             if str(src.get("repo", "")).lower() == full.lower() and (games_dir() / name).is_dir():
                 raise InstallError("Ta gra jest już zainstalowana - użyj „Aktualizuj” na jej kafelku.")

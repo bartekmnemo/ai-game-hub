@@ -128,6 +128,23 @@ for bad in ["https://gitlab.com/a/b", "https://github.com/a", "https://github.co
     except InstallError:
         check(f"odrzucony link: {bad!r}", True)
 
+# ---- gry z GitHuba: tylko z listy games.github
+from pathlib import Path as _P  # noqa: E402
+from hub.gameinstall import GameInstaller, allowed_repos, repo_of_folder  # noqa: E402
+
+check("lista: linki i duplikaty sprowadzone do autor/repo",
+      allowed_repos(["https://github.com/bartekmnemo/przekonaj-ai", "BARTEKMNEMO/przekonaj-ai", "zły wpis"]) == ["bartekmnemo/przekonaj-ai"])
+_inst = GameInstaller(lambda: {}, lambda: ["bartekmnemo/przekonaj-ai"])
+try:
+    _inst.install("https://github.com/octocat/Hello-World")
+    check("repozytorium spoza listy odrzucone", False)
+except InstallError:
+    check("repozytorium spoza listy odrzucone", True)
+_tmp = _P(tempfile.mkdtemp()) / "gra"
+(_tmp / ".git").mkdir(parents=True)
+(_tmp / ".git" / "config").write_text('[remote "origin"]\n\turl = https://github.com/bartekmnemo/sandbox_AI-3d_Web.git\n', encoding="utf-8")
+check("folder roboczy rozpoznany po .git/config", repo_of_folder(_tmp) == "bartekmnemo/sandbox_AI-3d_Web")
+
 # ---- kod parowania nie trafia do logów
 check("logi: api_key ukryty", redact('GET /games/x/?api_key=Tajny123&a=1 HTTP') == 'GET /games/x/?api_key=***&a=1 HTTP')
 check("logi: game_key ukryty", "Sekret" not in redact("wss://h/ws?game_key=Sekret"))

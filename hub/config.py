@@ -163,6 +163,8 @@ class TunnelCfg(BaseModel):
 class GamesCfg(BaseModel):
     enabled: bool = True
     dirs: list[str] = Field(default_factory=list)   # dodatkowe foldery z grami (poza games/ obok Huba)
+    # repozytoria GitHub („autor/repo”), które Hub może zainstalować; tylko te - żadnych innych linków
+    github: list[str] = Field(default_factory=list)
 
 
 class Settings(BaseModel):
