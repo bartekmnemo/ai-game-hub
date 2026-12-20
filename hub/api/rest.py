@@ -104,12 +104,15 @@ async def health(request: Request) -> dict[str, Any]:
     h = hub(request)
     proc = psutil.Process()
     vm = psutil.virtual_memory()
-    ollama: dict[str, Any] = {"url": h.settings.llm.ollama_url}
+    llm_cli = h.llm
+    is_llama = getattr(llm_cli, "backend", "ollama") == "llamacpp"
+    ollama: dict[str, Any] = {"backend": llm_cli.backend,
+                              "url": h.settings.llm.llamacpp_url if is_llama else h.settings.llm.ollama_url}
     try:
-        ollama["version"] = await h.llm.version(strict=True, timeout_s=1.2)
+        ollama["version"] = await llm_cli.version(strict=True, timeout_s=1.2)
         models_res, loaded_res = await asyncio.gather(
-            h.llm.list_models(timeout_s=2.0),
-            h.llm.loaded_models(timeout_s=2.0),
+            llm_cli.list_models(timeout_s=2.0),
+            llm_cli.loaded_models(timeout_s=2.0),
         )
         ollama["models"] = models_res
         ollama["loaded"] = loaded_res
@@ -118,10 +121,10 @@ async def health(request: Request) -> dict[str, Any]:
         ollama["reachable"] = False
         ollama["error"] = str(e) or type(e).__name__
     names = [m["name"] for m in ollama.get("models", [])]
-    llm_ok = ollama.get("reachable") and h.settings.llm.model in names
+    llm_ok = ollama.get("reachable") and llm_cli.model_name in names
     stt_ok = bool(h.stt and h.stt.ready)
     tts_ok = bool(h.tts and h.tts.ready)
-    if stt_ok and tts_ok and llm_ok and h.llm.warm:
+    if stt_ok and tts_ok and llm_ok and llm_cli.warm:
         status = "ok"
     elif h.loading:
         status = "starting"
@@ -137,7 +140,7 @@ async def health(request: Request) -> dict[str, Any]:
             "engines": {
                 "stt": {"ready": stt_ok},
                 "tts": {"ready": tts_ok, "default_voice": h.tts.default_voice() if tts_ok else None},
-                "llm": {"ready": bool(llm_ok), "warm": h.llm.warm},
+                "llm": {"ready": bool(llm_ok), "warm": llm_cli.warm},
             },
             "voices": h.tts.voices() if tts_ok else [],
             "redacted": True,
@@ -151,16 +154,20 @@ async def health(request: Request) -> dict[str, Any]:
                     "fallback_uses": h.stt.fallback_uses if h.stt else 0, "load_ms": h.stt.load_ms if h.stt else None},
             "tts": {"ready": tts_ok, "engine": h.settings.tts.engine, "fallback": h.settings.tts.fallback if (tts_ok and any(v["engine"] == "piper" for v in h.tts.voices())) else None,
                     "default_voice": h.tts.default_voice() if tts_ok else None, "load_ms": h.tts.load_ms if h.tts else None},
-            "llm": {"ready": bool(llm_ok), "warm": h.llm.warm, "model": h.settings.llm.model,
+            "llm": {"ready": bool(llm_ok), "warm": llm_cli.warm, "model": llm_cli.model_name,
+                    "backend": llm_cli.backend, "fallback_reason": h.llm_fallback,
+                    "fallback_kind": h.llm_fallback_kind, "vision": bool(getattr(llm_cli, "vision", False)),
+                    "reasoning_effort": h.settings.llm.reasoning_effort if is_llama else None,
                     "think_default": h.settings.llm.think, "num_ctx": h.settings.llm.num_ctx,
-                    "allow_runtime_model_switch": h.settings.llm.allow_runtime_model_switch,
-                    "queue_waiting": h.llm.waiting, "warmup_ms": h.llm.warmup_ms},
+                    "allow_runtime_model_switch": h.settings.llm.allow_runtime_model_switch and not is_llama,
+                    "queue_waiting": llm_cli.waiting, "warmup_ms": llm_cli.warmup_ms},
         },
         "voices": h.tts.voices() if tts_ok else [],
         "voice_presets": h.tts.presets() if tts_ok else [],
         "models": {k: v.as_dict() for k, v in h.models.items()},
-        "ollama": ollama,
-        "ollama_env": _ollama_env_hints(),
+        "llm_server": ollama,
+        "ollama": ollama,   # dawna nazwa pola (zgodność wstecz): opis aktywnego serwera LLM
+        "ollama_env": None if is_llama else _ollama_env_hints(),
         "resources": {
             "hub_ram_mb": proc.memory_info().rss // 1_048_576,
             "system_ram_used_mb": (vm.total - vm.available) // 1_048_576,
@@ -198,7 +205,9 @@ async def playground() -> FileResponse:
 # ---------------- STT ----------------
 @api.post("/api/stt")
 async def stt(request: Request, pcm_rate: Optional[int] = Query(None, description="Surowe PCM s16le mono - podaj częstotliwość"),
-              engine: Optional[str] = Query(None, description="Wymuś silnik: parakeet | whisper (testy)")) -> dict:
+              engine: Optional[str] = Query(None, description="Wymuś silnik: parakeet | whisper (testy)"),
+              hint: Optional[str] = Query(None, max_length=400,
+                                          description="Słowa z gry: imiona, nazwy (podpowiedź dla Whispera)")) -> dict:
     h = hub(request)
     if not (h.stt and h.stt.ready):
         raise HTTPException(503, "STT nie jest gotowy.")
@@ -219,7 +228,7 @@ async def stt(request: Request, pcm_rate: Optional[int] = Query(None, descriptio
     t0 = time.perf_counter()
     try:
         x = await asyncio.to_thread(decode_to_mono16k, data, pcm_rate)
-        text = await asyncio.to_thread(h.stt.transcribe, x, engine)
+        text = await asyncio.to_thread(h.stt.transcribe, x, engine, hint)
     except AudioDecodeError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:

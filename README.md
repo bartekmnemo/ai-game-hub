@@ -2,8 +2,8 @@
 
 Lokalny serwer AI dla gier i innych projektów: **głos → tekst → LLM → głos + pamięć**. Działa w 100% offline, bez płatnych API.
 
-- **STT:** Whisper (faster-whisper, GPU albo CPU) z filtrem VAD; zapasowo Parakeet TDT (CPU).
-- **LLM:** dowolny model z [Ollamy] (testowane na Gemmie 4 12B): strumień tokenów, Structured Output (JSON Schema), myślenie włączane per żądanie.
+- **STT:** Whisper large-v3-turbo (faster-whisper, GPU) z filtrem VAD, podpowiedzią słownictwa (przekleństwa wprost, słowa z gry przez `stt_hint`) i filtrem zmyśleń („Dziękuję za oglądanie” itp.); zapasowo Parakeet TDT (CPU). Porównanie na własnych nagraniach: `tests/stt_check.py FOLDER`.
+- **LLM:** domyślnie Muse Glimmer 1.5 30B (GGUF) w `llama-server` z [llama.cpp], który Hub sam uruchamia i zamyka; zapasowo dowolny model z [Ollamy] (testowane na Gemmie 4 12B). Strumień tokenów, Structured Output (JSON Schema), poziom myślenia per żądanie.
 - **TTS:** Supertonic 3 (CPU), mowa płynie zdanie po zdaniu. 10 głosów bazowych plus mieszanki, wysokość (wiek) i presety postaci.
 - **Pamięć (SQLite):**
   - Kronika sesji;
@@ -15,13 +15,16 @@ Lokalny serwer AI dla gier i innych projektów: **głos → tekst → LLM → g�
 
 Hub nie zna zasad żadnej gry. Każda gra lub aplikacja wysyła w żądaniu swój prompt, schemat JSON i zasady punktacji. Pełna specyfikacja API jest w **[API_CONTRACT.md](API_CONTRACT.md)**, a praktyczny poradnik budowania gier pod Huba (z gotowym kodem klienta i checklistą) w **[GAME_DEV_GUIDE.md](GAME_DEV_GUIDE.md)**.
 
-Na RTX 5070 Ti + i5-14600K od końca mowy gracza do pierwszego dźwięku NPC mija **~0.85–1.0 s**.
+Na RTX 5070 Ti + i5-14600K od końca mowy gracza do pierwszego dźwięku NPC mija **~0.85–1.0 s** z Gemmą 4 12B
+i **~4–7 s** z Muse 30B (model zawsze krótko rozumuje przed odpowiedzią, za to lepiej trzyma postać i mówi naturalniej po polsku).
 
 [Ollamy]: https://ollama.com
+[llama.cpp]: https://github.com/ggml-org/llama.cpp
 
 ## Szybki start
 
-1. **Python 3.11–3.13** i **[Ollama](https://ollama.com)**. Pobierz model, np. `ollama pull gemma3:12b`, i wpisz jego nazwę w `config.local.yaml` → `llm.model` (wzór w `config.local.example.yaml`).
+1. **Python 3.11–3.13**, **[llama.cpp](https://github.com/ggml-org/llama.cpp/releases)** z CUDA (folder z `llama-server.exe`) i plik GGUF modelu `Muse-Glimmer-1.5-30B*.gguf`. Hub sam je znajdzie w folderach obok siebie (albo wpisz `models.llama_server_dir` / `models.llm_gguf_dir` w `config.local.yaml`).
+   Zapas: **[Ollama](https://ollama.com)** z modelem z `llm.model` (np. `ollama pull gemma3:12b`). Bez Muse ustaw `llm.backend: ollama` (wzór w `config.local.example.yaml`).
 2. **Modele mowy:** patrz [Modele](#modele) niżej. Hub sam je znajdzie.
 3. **Uruchom** `Uruchom_Hub.bat` (albo `ai-game-hub.exe`). Otwiera się okno **AI Game Hub**: Hub sam startuje razem z Ollamą, a po chwili widzisz bibliotekę gier. Zamknięcie okna wyłącza Huba.
 4. Kliknij **Graj** przy grze. Telefon dołącza przez **📱 Połącz telefon** (kod QR) — w tej samej sieci Wi-Fi.
@@ -56,11 +59,12 @@ Hub **niczego nie pobiera i nie kopiuje**. Wyszukuje wagi tam, gdzie już leżą
 
 | Model | Rola | Pobranie (przykład) |
 |---|---|---|
-| Whisper large-v3 albo large-v3-turbo (faster-whisper) | główne STT | `hf download Systran/faster-whisper-large-v3` |
+| Whisper large-v3-turbo (faster-whisper) | główne STT; obok Muse mieści się na karcie tylko turbo | `hf download mobiuslabsgmbh/faster-whisper-large-v3-turbo` (albo kreator modeli) |
+| Parakeet TDT 0.6B v3 (ONNX) | zapasowe STT, CPU (opcjonalne, słabszy po polsku) | `hf download istupakov/parakeet-tdt-0.6b-v3-onnx` |
 | Supertonic 3 | główny TTS | model `Supertone/supertonic` (v3); folder z `onnx/` i `voice_styles/` |
-| Parakeet TDT 0.6B v3 (ONNX) | zapasowe STT, CPU (opcjonalne) | `hf download istupakov/parakeet-tdt-0.6b-v3-onnx` |
 | Silero VAD | wycinanie ciszy dla Parakeeta | pakiet `silero-vad`; Whisper ma własny, wbudowany |
-| LLM | odpowiedzi NPC, sędzia | `ollama pull <model>` |
+| Muse Glimmer 1.5 30B (GGUF) + `llama-server` | odpowiedzi NPC, sędzia | plik GGUF (np. `UD-IQ3_M`, 13,4 GB); plik `mmproj-*` nie jest potrzebny |
+| LLM zapasowy | gdy llama-server nie wystartuje | `ollama pull <model>` |
 
 Jeśli model leży gdzie indziej, wpisz ścieżkę w `config.local.yaml` albo uruchom `models scan --deep --save`. Licencje modeli i bibliotek: [THIRD_PARTY.md](THIRD_PARTY.md).
 
@@ -217,6 +221,21 @@ ostatniego commita, bez pobierania plików i bez okna logowania); od razu — pr
 **⚙️ Ustawienia → Stan AI → Modele AI…** (otwiera się też sam, gdy czegoś brakuje) pokazuje kartę graficzną, VRAM, RAM
 i miejsce na dysku, a przy każdym składniku: co już masz i co jest polecane dla tego komputera.
 
+**Muse (karta NVIDIA ≥ 16 GB):** kreator pokazuje „Pobierz Muse (14 GB)”. Pobiera plik modelu z Hugging Face
+(`unsloth/Muse-Glimmer-1.5-30B-GGUF`, `UD-IQ3_M`, 13,35 GB, do wspólnej pamięci Hugging Face) i llama.cpp `b13536`
+z oficjalnych wydań GitHuba (CUDA 13.5 przy sterowniku 580+, inaczej CUDA 12.4; ~0,7 GB do `tools/` w folderze Huba).
+Oba pliki są przypięte do wersji i sprawdzane sumą SHA-256. Po pobraniu Hub sam przełącza się z Gemmy na Muse, bez restartu.
+Muse i llama.cpp, które już masz na dysku, są używane na miejscu. Gemma z Ollamy jest wtedy opcjonalnym modelem zapasowym.
+Kiedy działa zapasowa Gemma, a karta mieści Muse, strona główna pokazuje belkę „Pobierz Muse”.
+
+**Wizja postaci (opcja, przy Muse):** **⚙️ Ustawienia → Postacie widzą obraz z gry**. Gra może wtedy pokazać postaci
+zrzut ekranu, a postać skomentuje to, co widzi. Projektor obrazu Muse działa na procesorze, więc nie zabiera pamięci karty;
+tura z obrazkiem trwa o ok. 4 s dłużej. Jeśli pliku `mmproj` nie ma obok modelu, Hub po potwierdzeniu pobiera go
+(`mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf`, 1,66 GB, przypięty sumą SHA-256). Gra musi tę opcję obsługiwać (pole `image` w turze).
+
+Przy Muse kreator poleca Whisper large-v3-turbo na GPU. Na kartach poniżej 16 GB Muse się nie mieści: Hub od razu
+używa modelu z Ollamy (bez czerwonego ostrzeżenia), według tabeli:
+
 | Sprzęt (VRAM NVIDIA) | Model językowy (Ollama) | Rozpoznawanie mowy |
 |---|---|---|
 | ≥ 24 GB | `gemma4:26b` (18,7 GB) | Whisper large-v3-turbo na GPU (1,6 GB) |
@@ -252,8 +271,10 @@ Wszystkie wymagają działającego Huba (`--url http://127.0.0.1:8000`). Bez Hub
 
 ## Wskazówki wydajności
 
+- **Muse (llama-server):** zajmuje ~12,7 GB VRAM przy kontekście 32k (KV q8_0). Kontekst prawie nic nie kosztuje (pełny kontekst trzyma tylko 13 z 52 warstw), więc jego zmniejszanie nie przyspiesza. Na karcie 16 GB obok mieści się tylko **Whisper large-v3-turbo** (~1 GB, 0,25 s na zdanie, Muse nie zwalnia). Pełny large-v3 (~1,65 GB) wypycha część Muse do RAM i model zwalnia z ~42 do ~12 tok/s, dlatego przy Muse Hub uruchamia go na CPU (6–8 s na zdanie). Hub ładuje Muse przed Whisperem, żeby model zmieścił się w całości. Zostaje ~0,5 GB wolnego VRAM: ciężka grafika w przeglądarce może wypchnąć część Muse do RAM.
+- **Poziom rozumowania Muse:** `llm.reasoning_effort` (`low` domyślnie). Bez niego szablon modelu bierze `xhigh` i odpowiedź trwa kilka razy dłużej. Żądanie z `"think": true` dostaje `high`.
 - **Ollama:** ustaw zmienne systemowe `OLLAMA_FLASH_ATTENTION=1` i `OLLAMA_KV_CACHE_TYPE=q8_0`, potem zrestartuj Ollamę. `/health` → `ollama_env` pokazuje, czy są ustawione.
-- **VRAM:** model 12B (ctx 16k) zajmuje ~7.4 GB, Whisper na GPU ~1.5 GB. Inne programy na GPU mogą wypchnąć LLM częściowo na CPU, co bardzo go spowalnia. `/health` → `ollama.loaded[].on_gpu_percent` powinno wynosić 100.
+- **VRAM (Ollama):** model 12B (ctx 16k) zajmuje ~7.4 GB, Whisper na GPU ~1.5 GB. Inne programy na GPU mogą wypchnąć LLM częściowo na CPU, co bardzo go spowalnia. `/health` → `ollama.loaded[].on_gpu_percent` powinno wynosić 100.
 - **TTS:** `tts.steps: 4` (albo `tts_steps` w żądaniu) daje ~15% szybszy pierwszy dźwięk przy minimalnie gorszej jakości.
 - **CPU Intel P+E:** `cpu_affinity` w `config.local.yaml` przypina wątki STT i TTS do rdzeni P.
 

@@ -13,7 +13,13 @@
 #   cpu_affinity: "3;5;7;9;11"
 
 # llm:
-#   model: gemma3:12b
+#   backend: llamacpp          # Muse w llama-server (domyślnie); ollama = tylko model z Ollamy
+#   reasoning_effort: low      # low | medium | high | xhigh (wolniej, staranniej)
+#   model: gemma3:12b          # model z Ollamy: zapasowy przy llamacpp, główny przy ollama
+
+# models:
+#   llm_gguf_dir: 'D:\modele\gguf'          # folder z Muse-Glimmer-1.5-30B*.gguf
+#   llama_server_dir: 'D:\llama-cpp-cuda'   # folder z llama-server.exe
 
 # security:
 #   api_key: 'twoj-dlugi-losowy-klucz'   # wymagany przy tunelu / LAN

@@ -66,6 +66,7 @@ main { max-width: 1280px; margin: 0 auto; padding: clamp(22px, 4vw, 40px) clamp(
 .banner.bad { background: rgba(248,113,113,.08); border-color: rgba(248,113,113,.3); }
 .banner.bad .spin { display: none; }
 .banner.warn { background: rgba(251,191,36,.07); border-color: rgba(251,191,36,.3); align-items: center; }
+.banner.warn .spin, .banner.warn .prog { display: none; }
 .banner .btn.primary { flex: none; padding: 11px 18px; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 22px; }
@@ -161,6 +162,7 @@ details.dev[open] summary::after { transform: rotate(90deg); }
 .comp .what { margin: 2px 0 0; color: var(--dim); font-size: 13px; }
 .comp .cur { margin-top: 4px; color: var(--faint); font-size: 12px; overflow-wrap: anywhere; }
 .comp .rec { margin-top: 6px; font-size: 13px; }
+.comp .rec.bad { color: var(--bad); }
 .comp .acts { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .comp .acts .btn { white-space: nowrap; }
 .comp .full { grid-column: 2 / 4; }
@@ -365,6 +367,14 @@ details.dev[open] summary::after { transform: rotate(90deg); }
     <ul id="engines" class="engines"></ul>
     <button id="setup-open" class="btn" type="button" hidden>Modele AI…</button>
     <div id="scan-msg" class="msg" hidden></div>
+  </div>
+
+  <div class="sect" id="vision-sect" hidden>
+    <div class="row">
+      <div><h3>Postacie widzą obraz z gry</h3><p id="vision-desc">Gra może pokazać postaci zrzut ekranu, a postać skomentuje to, co widzi. Działa na procesorze, bez dodatkowej pamięci karty; odpowiedź z obrazkiem trwa o kilka sekund dłużej.</p></div>
+      <label class="switch"><input id="vision-sw" type="checkbox" role="switch" aria-labelledby="vision-desc"><span></span></label>
+    </div>
+    <div id="vision-msg" class="msg" hidden></div>
   </div>
 
   <div class="sect">
@@ -613,6 +623,8 @@ function renderHealth() {
   const scan = health.model_scan || {};
   const local = !!(data && data.viewer_local);
   $('banner-btn').hidden = true;
+  $('banner-btn').textContent = 'Przygotuj AI';
+  b.classList.remove('warn');
   if (scan.status === 'running') {
     setStatus('warn', 'Szukam modeli…');
     b.hidden = false; b.classList.remove('bad');
@@ -624,7 +636,17 @@ function renderHealth() {
   }
   if (health.status === 'ok') {
     setStatus('ok', 'AI gotowe');
-    b.hidden = true;
+    // karta mieści Muse, ale jej nie pobrano: działa zapasowa Gemma - podpowiedz pobranie głównego modelu
+    const museMissing = local && e.llm && e.llm.fallback_kind === 'missing';
+    b.hidden = !museMissing;
+    if (museMissing) {
+      b.classList.remove('bad'); b.classList.add('warn');
+      $('banner-title').textContent = 'Pobierz Muse — główny model Huba';
+      $('banner-text').textContent = 'Teraz działa zapasowy model z Ollamy. Muse (ok. 14 GB) mówi naturalniej po polsku i lepiej gra postacie. Hub pobierze ją i przełączy się sam, bez restartu.';
+      $('banner-prog').style.width = '0';
+      $('banner-btn').textContent = 'Pobierz Muse';
+      $('banner-btn').hidden = false;
+    }
   } else if (health.status === 'starting') {
     setStatus('warn', 'Rozgrzewam AI…');
     b.hidden = false; b.classList.remove('bad');
@@ -638,7 +660,7 @@ function renderHealth() {
     const missing = [];
     if (!(e.stt && e.stt.ready)) missing.push('rozpoznawanie mowy');
     if (!(e.tts && e.tts.ready)) missing.push('głosy postaci');
-    if (!(e.llm && e.llm.ready)) missing.push('model językowy (Ollama)');
+    if (!(e.llm && e.llm.ready)) missing.push(e.llm && e.llm.backend === 'llamacpp' ? 'model językowy (llama-server)' : 'model językowy (Ollama)');
     const needSetup = missing.length > 0 && local;
     $('banner-text').textContent = missing.length
       ? `Nie działa: ${missing.join(', ')}.` + (needSetup
@@ -666,8 +688,16 @@ function renderEngines() {
   ul.replaceChildren(
     row('Rozpoznawanie mowy', e.stt && e.stt.ready, e.stt && (e.stt.ready ? e.stt.engine : 'brak modelu')),
     row('Głosy postaci', e.tts && e.tts.ready, e.tts && (e.tts.ready ? e.tts.engine : 'brak modelu')),
-    row('Model językowy', e.llm && e.llm.ready && e.llm.warm, e.llm && e.llm.model),
+    row('Model językowy', e.llm && e.llm.ready && e.llm.warm,
+      e.llm && (e.llm.fallback_reason && e.llm.fallback_kind !== 'too_small' ? `${e.llm.model} (zapasowy)` : e.llm.model)),
   );
+  if (e.llm && e.llm.fallback_reason && e.llm.fallback_kind !== 'too_small') {
+    const missing = e.llm.fallback_kind === 'missing';
+    const r = row('Model główny Muse', false, missing ? 'nie pobrana - pobierz w kreatorze modeli' : 'nie wystartował - działa zapasowy');
+    r.title = e.llm.fallback_reason;
+    if (missing) { r.style.cursor = 'pointer'; r.addEventListener('click', openSetup); }
+    ul.append(r);
+  }
   const oe = health.ollama_env;
   if (oe) {
     // Flash Attention i pamięć q8_0: szybszy model i mniej VRAM. Zapisane zmienne działają po ponownym uruchomieniu Ollamy.
@@ -757,21 +787,37 @@ function compRow(c) {
   const h = el('h4', '', c.title);
   if (c.optional) h.append(el('span', 'pill-sm', 'opcjonalny'));
   mid.append(h, el('p', 'what', c.what));
-  const job = setup.jobs && setup.jobs[c.id];
+  const job = setup.jobs && setup.jobs[c.job || c.id];
   const running = job && job.status === 'running';
   const acts = el('div', 'acts');
   if (ok) {
     mid.append(el('div', 'cur', `Masz: ${c.current || 'gotowe'}`));
-  } else if (c.id === 'llm' && c.status === 'no_ollama') {
+  } else if (c.kind === 'muse' && c.status === 'failed') {
+    mid.append(el('div', 'rec bad', `Muse jest na dysku, ale nie wystartowała: ${c.error || 'nieznany powód'}`));
+  } else if (c.kind === 'muse') {
+    const p = c.parts || {};
+    const what = !p.model && !p.server ? 'model Muse i program llama.cpp' : !p.model ? 'model Muse' : 'program llama.cpp (uruchamia Muse)';
+    mid.append(el('div', 'rec', `Polecany: ${c.recommended.label}. Do pobrania: ${what} · ${gb(c.recommended.size_gb)}`));
+  } else if (c.kind === 'ollama' && c.status === 'no_ollama') {
     mid.append(el('div', 'rec', 'Modele językowe działają w darmowym programie Ollama, którego jeszcze nie ma na tym komputerze.'));
-  } else if (c.id === 'llm' && c.status === 'ollama_off') {
+  } else if (c.kind === 'ollama' && c.status === 'ollama_off') {
     mid.append(el('div', 'rec', 'Ollama jest zainstalowana, ale nie działa.'));
   } else {
     mid.append(el('div', 'rec', `Polecany: ${c.recommended.label} · ${gb(c.recommended.size_gb)}`));
   }
-  if (c.id === 'llm' && c.status === 'no_ollama') {
+  if (c.kind === 'muse') {
+    if (!ok) {
+      const b = el('button', 'btn primary', running ? 'Pobieram…' : c.status === 'failed' ? 'Uruchom ponownie' : `Pobierz Muse (${gb(c.recommended.size_gb)})`);
+      b.type = 'button'; b.disabled = running;
+      b.addEventListener('click', () => download('llm', 'muse'));
+      acts.append(b);
+    }
+    row.append(mid, acts, jobView(job));
+    return row;
+  }
+  if (c.kind === 'ollama' && c.status === 'no_ollama') {
     const ojob = setup.jobs && setup.jobs.ollama;
-    const b = el('button', 'btn primary', ojob && ojob.status === 'running' ? 'Instaluję…' : 'Zainstaluj Ollamę');
+    const b = el('button', c.optional ? 'btn' : 'btn primary', ojob && ojob.status === 'running' ? 'Instaluję…' : 'Zainstaluj Ollamę');
     b.type = 'button'; b.disabled = !!(ojob && ojob.status === 'running');
     b.addEventListener('click', () => ollamaAction('install'));
     const web = el('button', 'btn', 'Strona Ollamy');
@@ -781,15 +827,15 @@ function compRow(c) {
     row.append(mid, acts, jobView(ojob));
     return row;
   }
-  if (c.id === 'llm' && c.status === 'ollama_off') {
-    const b = el('button', 'btn primary', 'Uruchom Ollamę');
+  if (c.kind === 'ollama' && c.status === 'ollama_off') {
+    const b = el('button', c.optional ? 'btn' : 'btn primary', 'Uruchom Ollamę');
     b.type = 'button';
     b.addEventListener('click', () => ollamaAction('start'));
     acts.append(b);
     row.append(mid, acts);
     return row;
   }
-  if (c.id === 'llm') {
+  if (c.kind === 'ollama') {
     const sel = el('select');
     sel.setAttribute('aria-label', 'Wybierz model językowy');
     (c.choices || []).forEach((o) => {
@@ -811,7 +857,7 @@ function compRow(c) {
     b.textContent = running ? 'Pobieram…' : label();
     b.disabled = running || (ok && sel.value === c.current);
     sel.addEventListener('change', () => { b.textContent = label(); b.disabled = ok && sel.value === c.current; });
-    b.addEventListener('click', () => download('llm', sel.value));
+    b.addEventListener('click', () => download(c.id, sel.value));
     acts.append(b);
     const full = jobView(job);
     full.prepend(sel);
@@ -841,7 +887,7 @@ function renderSetup() {
   const disk = el('span', 'dim', `💾 Modele: ${setup.places.hf_cache} (wolne ${setup.places.hf_free_gb == null ? '?' : gb(setup.places.hf_free_gb)})`);
   card.append(gpu, ram, disk);
   $('setup-list').replaceChildren(...setup.components.map(compRow));
-  const missing = setup.components.filter((c) => c.status === 'missing' && !c.optional && !(setup.jobs[c.id] && setup.jobs[c.id].status === 'running'));
+  const missing = setup.components.filter((c) => c.status === 'missing' && !c.optional && !(setup.jobs[c.job || c.id] && setup.jobs[c.job || c.id].status === 'running'));
   const total = missing.reduce((s, c) => s + (c.recommended.size_gb || 0), 0);
   const all = $('setup-all');
   all.hidden = missing.length < 2;
@@ -861,7 +907,7 @@ function openSetup() {
 }
 let autoSetupShown = false;
 function maybeAutoSetup() {
-  if (autoSetupShown || !(data && data.viewer_local)) return;
+  if (autoSetupShown || visionBusy || visionPending || !(data && data.viewer_local)) return;   // ponowny start Muse to nie brak modelu
   if (health && health.model_scan && health.model_scan.status === 'running') return;   // najpierw skan dysków
   try { if (sessionStorage.getItem('aigh.setupShown')) return; sessionStorage.setItem('aigh.setupShown', '1'); } catch { /* ok */ }
   autoSetupShown = true;
@@ -872,7 +918,7 @@ $('setup-open').addEventListener('click', openSetup);
 $('setup-scan').addEventListener('click', async () => { await startScan(); refreshSetup(); });
 $('setup-all').addEventListener('click', async () => {
   for (const c of setup.components.filter((x) => x.status === 'missing' && !x.optional)) {
-    await download(c.id, c.id === 'llm' ? c.recommended.name : undefined);
+    await download(c.id, c.kind ? c.recommended.name : undefined);
   }
 });
 
@@ -913,7 +959,53 @@ $('settings-btn').addEventListener('click', async () => {
   await refreshAppInfo();
   renderSettings();
   renderEngines();
+  renderVision();
   openLayer($('drawer'));
+});
+
+// ---- wizja postaci (opcja; tylko z Muse w llama-server)
+let visionPoll = null, visionBusy = false, visionPending = false;   // ponowny start Muse: kreator się nie otwiera
+function visionMsg(text, cls = '') {
+  const m = $('vision-msg');
+  m.hidden = !text; m.className = 'msg' + (cls ? ' ' + cls : ''); m.textContent = text || '';
+}
+async function renderVision() {
+  const sect = $('vision-sect'), sw = $('vision-sw');
+  let v;
+  try { const r = await fetch('/api/vision', { cache: 'no-store' }); if (!r.ok) throw 0; v = await r.json(); } catch { sect.hidden = true; return; }
+  sect.hidden = !v.supported;
+  if (!v.supported) return;
+  const job = v.job && v.job.status === 'running' ? v.job : null;
+  sw.checked = v.enabled; sw.disabled = !!job;
+  if (job) {
+    const pct = job.total_bytes ? Math.floor(100 * job.done_bytes / job.total_bytes) : 0;
+    visionMsg(`${job.message || 'Pobieram wizję…'} ${pct}%`);
+  } else if (v.job && v.job.status === 'error') {
+    visionMsg('Pobieranie wizji nie powiodło się: ' + (v.job.message || 'błąd'), 'bad');
+  } else if (v.enabled && !v.active) {
+    visionMsg(v.external ? 'Muse działa w llama-server uruchomionym poza Hubem — zamknij go, żeby włączyć wizję.'
+      : 'Wizja jeszcze nie działa — model uruchamia się ponownie…', v.external ? 'bad' : '');
+  } else visionMsg(v.active ? 'Wizja działa. Gra musi ją jeszcze włączyć u siebie (np. w ustawieniach gry).' : '', v.active ? 'ok' : '');
+  clearTimeout(visionPoll);
+  visionPending = !!(job || (v.enabled && !v.active && !v.external));   // pobieranie wizji, potem ponowny start
+  if (visionPending) visionPoll = setTimeout(renderVision, 2000);
+}
+$('vision-sw').addEventListener('change', async (e) => {
+  const want = e.target.checked;
+  let v = null;
+  try { const r = await fetch('/api/vision', { cache: 'no-store' }); v = await r.json(); } catch { /* niżej */ }
+  if (want && v && !v.file && !confirm(`Wizja wymaga pobrania pliku ok. ${String(v.size_gb).replace('.', ',')} GB z Hugging Face. Pobrać teraz?`)) {
+    e.target.checked = false; return;
+  }
+  e.target.disabled = true; visionBusy = true;
+  visionMsg(want ? 'Włączam wizję — model uruchamia się ponownie (ok. 15 s)…' : 'Wyłączam wizję — model uruchamia się ponownie (ok. 15 s)…');
+  try {
+    const r = await postJson('/api/vision', { enabled: want });
+    if (r.message) toast(r.message);
+  } catch (err) { visionMsg(err.message, 'bad'); }
+  e.target.disabled = false;
+  setTimeout(() => { visionBusy = false; }, 6000);   // stan zdrowia odświeża się co kilka sekund
+  renderVision();
 });
 
 $('phones-sw').addEventListener('change', async (e) => {

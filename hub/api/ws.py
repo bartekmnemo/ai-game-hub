@@ -300,7 +300,7 @@ async def _voice_process(conn: Conn, hub: HubState, cfg: TurnConfig, blob: bytes
         try:
             pcm_rate = cfg.input_sample_rate if cfg.input_format == "pcm16" else None
             x = await asyncio.to_thread(decode_to_mono16k, blob, pcm_rate)
-            text = await asyncio.to_thread(hub.stt.transcribe, x)
+            text = await asyncio.to_thread(hub.stt.transcribe, x, None, cfg.stt_hint)
             stt_res["text"] = text
             stt_res["audio_s"] = round(x.size / 16000, 2)
         except AudioDecodeError as e:

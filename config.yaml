@@ -37,14 +37,22 @@ models:
   supertonic_dir: null     # folder modelu Supertonic 3 (onnx/, voice_styles/)
   piper_dir: null          # folder z pl_PL-*.onnx
   whisper_dir: null        # folder z model.bin (faster-whisper, np. large-v3 / large-v3-turbo)
+  llm_gguf_dir: null       # folder z plikiem GGUF modelu językowego (llm.gguf_pattern)
+  llama_server_dir: null   # folder z llama-server.exe (llama.cpp z CUDA)
   extra_search_roots: []   # dodatkowe foldery do przeszukania
 
 stt:
-  engine: whisper          # whisper (faster-whisper) | parakeet (CPU, 0 MB VRAM)
+  # Przy Muse (llm.backend: llamacpp) na karcie 16 GB obok mieści się tylko Whisper large-v3-turbo (0,3-0,5 s na zdanie,
+  # Muse nie zwalnia). Pełny large-v3 obok Muse idzie na CPU (6-8 s na zdanie), bo na GPU spowalnia Muse ~3x.
+  engine: whisper          # whisper (faster-whisper) | parakeet (CPU, 0 MB VRAM, słabszy po polsku)
   fallback: parakeet       # zapasowy silnik, ładowany dopiero przy awarii głównego (null = brak)
-  whisper_device: auto     # auto (GPU, gdy jest; inaczej CPU) | cpu | cuda; GPU zajmuje ~1.5 GB VRAM
+  whisper_device: auto     # auto (GPU; przy Muse tylko turbo, pełny large-v3 na CPU) | cpu | cuda
   whisper_compute_type: null  # null = int8_float16 (cuda) / int8 (cpu)
   whisper_language: pl
+  # whisper_prompt: "..."    # podpowiedź słownictwa dla Whispera; domyślnie potoczny dialog z przekleństwami
+  #                          # (bez niej Whisper pomija albo zmienia wulgaryzmy). null = bez podpowiedzi.
+  #                          # Gra może dodać własne słowa w każdej turze: stt_hint (imiona, nazwy).
+  hallucination_filter: true # wyrzuca typowe zmyślenia Whispera: „Dziękuję za obejrzenie”, „Napisy wykonane przez…”
   threads: 8
   # Przypięcie wątków do rdzeni wydajnościowych (P-core) w CPU Intel z rdzeniami P+E.
   # Np. i5-14600K: "3;5;7;9;11" (przyspiesza STT/TTS o ~25%). Ustaw w config.local.yaml.
@@ -83,11 +91,27 @@ tts:
     kanar:         {voice: M5,              pitch: 0.92, speed: 1.05, gender: male,   age: 40, description: służbowy, stanowczy}
 
 llm:
+  # Model główny: Muse Glimmer 1.5 30B w llama-server (llama.cpp). Hub sam uruchamia serwer z plikiem GGUF
+  # czytanym na miejscu i zamyka go przy wyjściu. Gdy się nie uda, przechodzi na model zapasowy z Ollamy (model).
+  backend: llamacpp        # llamacpp | ollama
+  fallback_to_ollama: true
+  gguf_pattern: "Muse-Glimmer-1.5-30B*.gguf"   # pliki mmproj-* są pomijane (Hub nie wysyła obrazów)
+  gguf_alias: muse-glimmer-1.5-30b
+  llamacpp_url: http://127.0.0.1:8090
+  kv_cache_type: q8_0      # pamięć kontekstu; Muse trzyma pełny kontekst tylko w 13 z 52 warstw, więc to tanie
+  # Muse zawsze rozumuje przed odpowiedzią. Bez jawnego poziomu szablon bierze xhigh (do 512 tokenów myślenia).
+  # think: false -> ten poziom; think: true -> high; think: "medium" itd. -> ten poziom.
+  reasoning_effort: low
+  reasoning_reserve: 1024  # tokeny ponad num_predict zostawione na rozumowanie
+  llamacpp_args: []        # dodatkowe argumenty llama-server
+  vision: false            # postacie widzą obraz z gry (TurnConfig.image): projektor mmproj na CPU, ok. +4 s na turę;
+                           # przełącznik w Ustawieniach Huba (pobiera brakujący plik, ok. 1,7 GB)
+  load_timeout_s: 240
   ollama_url: http://127.0.0.1:11434
-  model: baytout3/gemma4-12b-qat-uncensored-hauhaucs-balanced:q4_k_m
+  model: baytout3/gemma4-12b-qat-uncensored-hauhaucs-balanced:q4_k_m   # model zapasowy (albo główny przy backend: ollama)
   allow_runtime_model_switch: false
   think: false             # domyślne myślenie; każde żądanie może to nadpisać (true/false/low/medium/high)
-  num_ctx: 16384
+  num_ctx: 32768
   keep_alive: -1           # -1 = model zostaje w VRAM na stałe
   warmup: true
   temperature: 1.0

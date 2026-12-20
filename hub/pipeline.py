@@ -113,6 +113,15 @@ def schedule_npc_summary(state: HubState, game_id: str, session_id: str, npc_id:
     asyncio.get_running_loop().call_later(0.5, lambda: asyncio.ensure_future(job()))
 
 
+def with_image(messages: list[dict], image: str) -> None:
+    """Dokleja obrazek do ostatniej wypowiedzi gracza (format OpenAI, który rozumie llama-server)."""
+    url = image if image.startswith("data:") else "data:image/jpeg;base64," + image
+    for m in reversed(messages):
+        if m["role"] == "user" and isinstance(m["content"], str):
+            m["content"] = [{"type": "image_url", "image_url": {"url": url}}, {"type": "text", "text": m["content"]}]
+            return
+
+
 async def run_turn(state: HubState, cfg: TurnConfig, user_text: str, t0: float,
                    emit: EmitJson, emit_audio: Optional[EmitAudio]) -> dict[str, Any]:
     """Wykonuje turę. t0 = moment startu (dla voice-turn: koniec nagrania gracza)."""
@@ -170,6 +179,9 @@ async def run_turn(state: HubState, cfg: TurnConfig, user_text: str, t0: float,
                 messages[0]["content"] += "\n\n" + txt
             else:
                 messages.insert(0, {"role": "system", "content": txt})
+
+    if cfg.image and getattr(llm, "vision", False):   # tylko w tej turze; do pamięci rozmowy trafia sam tekst
+        with_image(messages, cfg.image)
 
     json_mode = bool(cfg.json_schema)
     speech_field = pick_speech_field(cfg.json_schema, cfg.speech_field) if json_mode else None
@@ -289,21 +301,43 @@ async def run_turn(state: HubState, cfg: TurnConfig, user_text: str, t0: float,
         result["warning"] = "Model nie zwrócił poprawnego JSON-a."
     await emit(result)
 
-    if worker:
-        queue.put_nowait(None)
-        await worker
-        await emit({"event": "tts_done", "first_audio_ms": tts_stats["first_audio_ms"], "total_ms": ms_since(t0),
-                    "chunks": tts_stats["chunks"], "tts_ms_sum": tts_stats["tts_ms_sum"],
-                    "audio_bytes": tts_stats["audio_bytes"], "format": fmt, "voice_id": voice})
+    # faza 2: sędzia startuje od razu, gdy odpowiedź jest gotowa - liczy na GPU, kiedy CPU jeszcze syntezuje mowę.
+    # Jego zdarzenia czekają na tts_done, więc gra widzi tę samą kolejność co wcześniej.
+    judge_task = None
+    held: list[dict] = []
+    tts_finished = not worker
+
+    async def judge_emit(ev: dict) -> None:
+        if tts_finished:
+            await emit(ev)
+        else:
+            held.append(ev)
+
+    if cfg.judge:
+        judge_task = asyncio.create_task(run_judge(
+            state, cfg.judge, game_id=cfg.game_id, session_id=cfg.session_id, npc_id=cfg.npc_id,
+            turn_id=cfg.turn_id, memory_mode=cfg.memory_mode, current_player=cfg.player_id,
+            current_player_name=cfg.player_name, exchange=(spoken, speech_text or raw), emit=judge_emit))
+
+    try:
+        if worker:
+            queue.put_nowait(None)
+            await worker
+            await emit({"event": "tts_done", "first_audio_ms": tts_stats["first_audio_ms"], "total_ms": ms_since(t0),
+                        "chunks": tts_stats["chunks"], "tts_ms_sum": tts_stats["tts_ms_sum"],
+                        "audio_bytes": tts_stats["audio_bytes"], "format": fmt, "voice_id": voice})
+    except BaseException:
+        if judge_task:
+            judge_task.cancel()
+        raise
+    while held:   # bez await między ostatnim sprawdzeniem a przełączeniem - kolejność zostaje zachowana
+        await emit(held.pop(0))
+    tts_finished = True
 
     judge = None
-    if cfg.judge:
-        # faza 2: odpowiedź już leci do gracza, sędzia myśli w tle (moment napięcia)
+    if judge_task:
         try:
-            judge = await run_judge(
-                state, cfg.judge, game_id=cfg.game_id, session_id=cfg.session_id, npc_id=cfg.npc_id,
-                turn_id=cfg.turn_id, memory_mode=cfg.memory_mode, current_player=cfg.player_id,
-                current_player_name=cfg.player_name, exchange=(spoken, speech_text or raw), emit=emit)
+            judge = await judge_task
             judge["at_ms"] = ms_since(t0)
         except (LlmError, ValueError) as e:
             judge = {"event": "error", "code": "judge_error", "message": str(e)}

@@ -41,6 +41,8 @@ def hardware() -> dict[str, Any]:
         name = pynvml.nvmlDeviceGetName(h)
         hw.update(gpu=name if isinstance(name, str) else name.decode(), nvidia=True,
                   vram_gb=round(pynvml.nvmlDeviceGetMemoryInfo(h).total / 2**30, 1))
+        drv = pynvml.nvmlSystemGetDriverVersion()
+        hw["driver"] = drv if isinstance(drv, str) else drv.decode()
     except Exception:
         hw["gpu"] = _other_gpu_name()
     return hw
@@ -97,8 +99,74 @@ def recommend_llm(hw: dict) -> tuple[str, float, str]:
     return LLM_CPU if hw.get("ram_gb", 0) >= 15 else LLM_TINY
 
 
-def recommend_stt(hw: dict) -> HfModel:
-    # Whisper na GPU, gdy obok modelu językowego zostaje miejsce w VRAM; inaczej szybki Parakeet na CPU
+# ---------------------------------------------------------------- Muse (llama.cpp)
+@dataclass(frozen=True)
+class GgufModel:
+    repo: str
+    revision: str
+    file: str
+    size_bytes: int
+    sha256: str
+    label: str
+
+    @property
+    def size_gb(self) -> float:
+        return round(self.size_bytes / GB, 2)
+
+
+# Bajt w bajt ten sam plik, na którym Hub był testowany (UD-IQ3_M: ~12,7 GB VRAM z kontekstem 32k, obok Whisper turbo).
+MUSE = GgufModel("unsloth/Muse-Glimmer-1.5-30B-GGUF", "ed6648bec6218743a833b54606b4ab8a6fce0d87",
+                 "Muse-Glimmer-1.5-30B-UD-IQ3_M.gguf", 13_354_025_248,
+                 "35f3b01dde6e168d973ce8af4b6a7495acd92c4d05eb116af53f991168e71595",
+                 "Muse Glimmer 1.5 30B - najlepsze rozmowy i polszczyzna, karta 16 GB VRAM")
+# Projektor wizji (opcja "NPC widzą obraz z gry"): ten sam repozytorium i rewizja co Muse, wariant Q4_K_M.
+MUSE_VISION = GgufModel(MUSE.repo, MUSE.revision, "mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf", 1_664_293_824,
+                        "117d56155de6e58119cc05d29ec1a7a9870c27430ec519648c3323bd3179a629",
+                        "Wizja Muse - postacie widzą obraz z gry (działa na procesorze, bez dodatkowego VRAM)")
+MUSE_MIN_VRAM = 15.5   # karty „16 GB” raportują ~15,9
+
+# Oficjalne wydanie llama.cpp (github.com/ggml-org/llama.cpp), przypięte do kompilacji, na której Hub był testowany.
+# CUDA 13 wymaga sterownika NVIDIA 580+; starsze sterowniki dostają kompilację CUDA 12.4.
+LLAMA_CPP_TAG = "b13536"
+LLAMA_CPP_ASSETS: dict[str, list[tuple[str, int, str]]] = {
+    "13.5": [(f"llama-{LLAMA_CPP_TAG}-bin-win-cuda-13.5-x64.zip", 240_446_498,
+              "ca8ef8b1fa3219835fbe7d94f0bfec7906c18e67a2330f13276033df319903fc"),
+             ("cudart-llama-bin-win-cuda-13.5-x64.zip", 426_314_199,
+              "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba")],
+    "12.4": [(f"llama-{LLAMA_CPP_TAG}-bin-win-cuda-12.4-x64.zip", 408_251_502,
+              "fdc80ec7fad1f803d6dafcf698fbf533edfc87b2d30b3460c4212572868dc2d7"),
+             ("cudart-llama-bin-win-cuda-12.4-x64.zip", 391_443_627,
+              "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6")],
+}
+
+
+def muse_fits(hw: dict) -> bool:
+    return bool(hw.get("nvidia")) and hw.get("vram_gb", 0) >= MUSE_MIN_VRAM
+
+
+def cuda_flavor(hw: dict) -> str:
+    try:
+        return "13.5" if int(str(hw.get("driver") or "0").split(".")[0]) >= 580 else "12.4"
+    except ValueError:
+        return "12.4"
+
+
+def llama_cpp_size(hw: dict) -> int:
+    return sum(sz for _n, sz, _h in LLAMA_CPP_ASSETS[cuda_flavor(hw)])
+
+
+def llama_cpp_dir() -> Path:
+    """Własna kopia llama.cpp Huba (pobierana kreatorem): <folder Huba>/tools/llama.cpp-<tag>."""
+    from .config import home_dir
+
+    return home_dir() / "tools" / f"llama.cpp-{LLAMA_CPP_TAG}"
+
+
+def recommend_stt(hw: dict, llm_backend: str = "ollama") -> HfModel:
+    # Muse w llama-server zajmuje ~12,7 GB VRAM: na karcie 16 GB obok mieści się Whisper turbo (0,3-0,5 s na zdanie).
+    # Przy mniejszym modelu z Ollamy: Whisper turbo na GPU, gdy obok zostaje miejsce w VRAM; inaczej Parakeet na CPU.
+    if llm_backend == "llamacpp":
+        return WHISPER_TURBO if hw.get("nvidia") and hw.get("vram_gb", 0) >= 15.5 else PARAKEET
     return WHISPER_TURBO if hw.get("nvidia") and hw.get("vram_gb", 0) >= 11.5 else PARAKEET
 
 
@@ -213,6 +281,29 @@ class ModelSetup:
 
         return self._start(component, m.label, target, on_done)
 
+    # -- Muse: llama-server (GitHub, suma SHA-256) i plik modelu (Hugging Face, suma SHA-256)
+    def download_muse(self, hw: dict, need_server: bool, need_model: bool,
+                      on_done: Optional[Callable[[], None]] = None) -> bool:
+        def target(job: Job) -> None:
+            assets = LLAMA_CPP_ASSETS[cuda_flavor(hw)] if need_server else []
+            job.total_bytes = sum(sz for _n, sz, _h in assets) + (MUSE.size_bytes if need_model else 0)
+            done = 0
+            if assets:
+                done = _install_llama_cpp(job, assets)
+            if need_model:
+                _download_gguf(job, done)
+            job.message = "Muse gotowa. Uruchamiam model…"
+
+        return self._start("muse", "Muse Glimmer 1.5 30B", target, on_done)
+
+    def download_vision(self, on_done: Optional[Callable[[], None]] = None) -> bool:
+        def target(job: Job) -> None:
+            job.total_bytes = MUSE_VISION.size_bytes
+            _download_gguf(job, 0, MUSE_VISION, "wizję Muse (ok. 1,7 GB)")
+            job.message = "Wizja pobrana. Uruchamiam model ponownie…"
+
+        return self._start("vision", "Wizja Muse", target, on_done)
+
     # -- Ollama
     def pull_ollama(self, name: str, size_gb: float, on_done: Optional[Callable[[], None]] = None) -> bool:
         def target(job: Job) -> None:
@@ -256,6 +347,103 @@ class ModelSetup:
 
     def public_jobs(self) -> dict[str, dict]:
         return {k: j.public() for k, j in self.jobs.items()}
+
+
+def _sha256(path: Path) -> str:
+    import hashlib
+
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            b = f.read(8 * 1_048_576)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest()
+
+
+def _install_llama_cpp(job: Job, assets: list[tuple[str, int, str]]) -> int:
+    """Pobiera paczki llama.cpp z GitHuba, sprawdza SHA-256 i rozpakowuje do llama_cpp_dir(). Zwraca pobrane bajty."""
+    import zipfile
+
+    dest = llama_cpp_dir()
+    work = dest.parent / f"_pobieranie-{LLAMA_CPP_TAG}"
+    shutil.rmtree(work, ignore_errors=True)
+    (work / "zip").mkdir(parents=True)
+    out = work / "llama.cpp"
+    out.mkdir()
+    base = job.done_bytes
+    for name, size, sha in assets:
+        url = f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_CPP_TAG}/{name}"
+        zp = work / "zip" / name
+        job.message = f"Pobieram llama.cpp ({name})…"
+        with httpx.stream("GET", url, follow_redirects=True, timeout=httpx.Timeout(30.0, read=120.0)) as r:
+            r.raise_for_status()
+            with open(zp, "wb") as f:
+                for chunk in r.iter_bytes(1_048_576):
+                    f.write(chunk)
+                    job.done_bytes += len(chunk)
+        job.message = "Sprawdzam sumę kontrolną llama.cpp…"
+        if zp.stat().st_size != size or _sha256(zp) != sha:
+            raise RuntimeError(f"Plik {name} jest uszkodzony (suma kontrolna się nie zgadza). Spróbuj ponownie.")
+        with zipfile.ZipFile(zp) as z:
+            root = out.resolve()
+            for m in z.infolist():
+                target = (out / m.filename).resolve()
+                if root not in target.parents and target != root:   # ochrona przed ../ w archiwum
+                    raise RuntimeError(f"Niebezpieczna ścieżka w archiwum {name}: {m.filename}")
+            z.extractall(out)
+        zp.unlink()
+    exe = next(out.rglob("llama-server.exe"), None)
+    if exe is None:
+        raise RuntimeError("W paczce llama.cpp nie ma llama-server.exe.")
+    if exe.parent != out:   # paczka z podfolderem: przenieś zawartość wyżej, obok bibliotek CUDA
+        for f in list(exe.parent.iterdir()):
+            shutil.move(str(f), out / f.name)
+    shutil.rmtree(dest, ignore_errors=True)
+    out.rename(dest)
+    shutil.rmtree(work, ignore_errors=True)
+    log.info("Zainstalowano llama.cpp %s w %s", LLAMA_CPP_TAG, dest)
+    return job.done_bytes - base
+
+
+def hf_snapshot_file(m: GgufModel) -> Path:
+    """Gdzie hf_hub_download kładzie plik (pamięć Hugging Face, przypięta rewizja)."""
+    return hf_cache_dir() / ("models--" + m.repo.replace("/", "--")) / "snapshots" / m.revision / m.file
+
+
+def _download_gguf(job: Job, already: int, model: Optional[GgufModel] = None, what: str = "Muse z Hugging Face (ok. 13 GB - to potrwa)") -> None:
+    model = model or MUSE
+    os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+    from huggingface_hub import hf_hub_download
+
+    folder = hf_cache_dir() / ("models--" + model.repo.replace("/", "--"))
+    base = _dir_size(folder)
+    stop = threading.Event()
+
+    def poll() -> None:
+        while not stop.wait(1.0):
+            job.done_bytes = already + min(max(_dir_size(folder) - base, 0), model.size_bytes)
+
+    t = threading.Thread(target=poll, daemon=True)
+    t.start()
+    job.message = f"Pobieram {what}…"
+    try:
+        path = Path(hf_hub_download(model.repo, model.file, revision=model.revision))
+    finally:
+        stop.set()
+    job.done_bytes = already + model.size_bytes
+    job.message = "Sprawdzam sumę kontrolną pliku…"
+    if path.stat().st_size != model.size_bytes or _sha256(path) != model.sha256:
+        try:   # usuń uszkodzony plik (i jego blob w pamięci Hugging Face), żeby ponowna próba pobrała go od nowa
+            real = path.resolve()
+            path.unlink(missing_ok=True)
+            if real != path:
+                real.unlink(missing_ok=True)
+        except OSError as e:
+            log.warning("Nie udało się usunąć uszkodzonego pliku %s: %s", path, e)
+        raise RuntimeError("Pobrany plik modelu jest uszkodzony (suma kontrolna się nie zgadza). Spróbuj ponownie.")
 
 
 def _dir_size(p: Path) -> int:

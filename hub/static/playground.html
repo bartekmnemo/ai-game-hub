@@ -564,10 +564,12 @@ function renderStatus() {
   out.push('<div class="item">' +
     eng(e.stt.ready, 'STT', `${esc(e.stt.engine)} · VAD: ${e.stt.vad ? 'tak' : 'nie'}${e.stt.fallback_uses ? ` · użycia zapasowego: ${e.stt.fallback_uses}` : ''}`) +
     eng(e.tts.ready, 'TTS', `${esc(e.tts.engine)} ${e.tts.fallback ? '(zapas: ' + esc(e.tts.fallback) + ')' : '(bez zapasowego)'} · ${h.voices.length} głosów · ${(h.voice_presets || []).length} presetów`) +
-    eng(e.llm.ready && e.llm.warm, 'LLM', `${esc(e.llm.model)} · ctx ${e.llm.num_ctx} · think domyślnie: ${e.llm.think_default} · kolejka: ${e.llm.queue_waiting}`) + '</div>');
-  const ol = h.ollama || {};
-  const loaded = (ol.loaded || []).map(m => `${esc(m.name.split('/').pop())}: ${m.vram_gb} GB VRAM, ${m.on_gpu_percent}% na GPU`).join('<br>') || (ol.reachable === false ? 'Ollama nie odpowiada' : 'brak załadowanego modelu');
-  out.push(`<div class="item"><b>Ollama</b> <span class="hint">${esc(ol.version || '')}</span><div class="hint" style="margin-top:3px">${loaded}</div></div>`);
+    eng(e.llm.ready && e.llm.warm, 'LLM', `${esc(e.llm.model)} · ${esc(e.llm.backend || 'ollama')} · ctx ${e.llm.num_ctx}${e.llm.reasoning_effort ? ' · rozumowanie: ' + esc(e.llm.reasoning_effort) : ''} · think domyślnie: ${e.llm.think_default} · kolejka: ${e.llm.queue_waiting}`) + '</div>');
+  if (e.llm.fallback_reason && e.llm.fallback_kind !== 'too_small') out.push(`<div class="warnbox">⚠ Model główny (llama-server) nie wystartował, działa zapasowy z Ollamy: ${esc(e.llm.fallback_reason)}</div>`);
+  const ol = h.llm_server || h.ollama || {};
+  const srvName = ol.backend === 'llamacpp' ? 'llama-server' : 'Ollama';
+  const loaded = (ol.loaded || []).map(m => `${esc(m.name.split('/').pop())}: ${m.vram_gb != null ? m.vram_gb + ' GB VRAM, ' + m.on_gpu_percent + '% na GPU' : m.size_gb + ' GB · ctx ' + m.context}`).join('<br>') || (ol.reachable === false ? `${srvName} nie odpowiada` : 'brak załadowanego modelu');
+  out.push(`<div class="item"><b>${srvName}</b> <span class="hint">${esc(ol.version || '')}</span><div class="hint" style="margin-top:3px">${loaded}</div></div>`);
   if (h.ollama_env && !h.ollama_env.ok) out.push(`<div class="warnbox">⚠ Ollama bez <code>OLLAMA_FLASH_ATTENTION=1</code> / <code>OLLAMA_KV_CACHE_TYPE=q8_0</code>. Ustaw zmienne systemowe i zrestartuj Ollamę.</div>`);
   if ((ol.loaded || []).some(m => m.on_gpu_percent < 100)) out.push(`<div class="warnbox">⚠ Model nie mieści się w całości w VRAM i działa wolniej. Zamknij inne programy używające GPU.</div>`);
   if (h.models) out.push('<div class="item"><b>Modele</b> <span class="hint">czytane na miejscu, bez kopiowania</span>' + Object.values(h.models).map(m =>

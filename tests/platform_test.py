@@ -268,5 +268,124 @@ check("DNS rebinding (obca nazwa hosta) odrzucony", not _own_page(_req("zla-stro
 check("logi: api_key ukryty", redact('GET /games/x/?api_key=Tajny123&a=1 HTTP') == 'GET /games/x/?api_key=***&a=1 HTTP')
 check("logi: game_key ukryty", "Sekret" not in redact("wss://h/ws?game_key=Sekret"))
 
+# ---- llama-server (Muse): parametry żądania, argumenty serwera, wykrywanie pliku GGUF
+from hub.config import LlmCfg  # noqa: E402
+from hub.discovery import find_gguf  # noqa: E402
+from hub.engines.llm import LlamaCppClient  # noqa: E402
+from hub.llamacpp_proc import server_args  # noqa: E402
+
+_lc = LlmCfg()
+_cli = LlamaCppClient(_lc)
+_req0, _show0 = _cli.build_request([{"role": "user", "content": "x"}], json_schema={"type": "object"}, think=False,
+                                   options={"num_predict": 70, "num_ctx": 999, "temperature": 0.9})
+check("llama: think=false -> poziom z configu, bez myślenia w odpowiedzi",
+      _req0["chat_template_kwargs"] == {"reasoning_effort": "low"} and _show0 is False)
+check("llama: num_predict + zapas na rozumowanie", _req0["max_tokens"] == 70 + _lc.reasoning_reserve)
+check("llama: num_ctx z żądania nie trafia do serwera", "num_ctx" not in _req0 and _req0["temperature"] == 0.9)
+check("llama: schemat JSON jako response_format", _req0["response_format"]["json_schema"]["schema"] == {"type": "object"})
+check("llama: think=true -> high i myślenie widoczne", _cli.effort(True) == ("high", True))
+check("llama: think='medium' -> medium", _cli.effort("medium") == ("medium", True))
+check("llama: think=None -> domyślne z configu", _cli.effort(None) == ("low", False))
+try:
+    _cli.resolve_model("inny-model")
+    check("llama: obcy model w żądaniu odrzucony", False)
+except Exception:
+    check("llama: obcy model w żądaniu odrzucony", True)
+_args = server_args(_lc, Path("D:/m/Muse.gguf"))
+check("llama-server: bez mmproj, flash attention, KV q8_0, port z adresu",
+      "--no-mmproj" in _args and _args[_args.index("-fa") + 1] == "on" and _args[_args.index("-ctk") + 1] == "q8_0"
+      and _args[_args.index("--port") + 1] == "8090" and _args[_args.index("-c") + 1] == str(_lc.num_ctx))
+with tempfile.TemporaryDirectory() as _gd:
+    _g = Path(_gd)
+    for _n, _sz in (("mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf", 2), ("Muse-Glimmer-1.5-30B-UD-IQ3_M.gguf", 2),
+                    ("Muse-Glimmer-1.5-30B-Q8-00002-of-00002.gguf", 2), ("Muse-Glimmer-1.5-30B-tiny.gguf", 0)):
+        with open(_g / _n, "wb") as _f:
+            _f.truncate(_sz * 1024 * 1_048_576 if _sz else 10)   # plik rzadki: zajmuje rozmiar, nie miejsce
+    _found = find_gguf(_g, "Muse-Glimmer-1.5-30B*.gguf")
+    check("GGUF: model, nie mmproj ani druga część ani malutki plik", _found is not None and _found.name == "Muse-Glimmer-1.5-30B-UD-IQ3_M.gguf",
+          str(_found))
+
+# ---- pętle Muse: emoji, powtórzona fraza, domknięcie urwanego JSON-a, limity pól sędziego
+import json as _json  # noqa: E402
+from hub.engines.llm import SymbolLoopGuard, close_json  # noqa: E402
+from hub.judge import judge_schema, trim_loop  # noqa: E402
+from hub.schemas import JudgeConfig  # noqa: E402
+
+_g = SymbolLoopGuard()
+_ok_txt = _g.feed("Wchodź! 🎉🕺 👨\u200d🦰👍🏽 ok") + _g.flush()
+check("emoji: kilka emoji przechodzi bez zmian", _ok_txt == "Wchodź! 🎉🕺 👨\u200d🦰👍🏽 ok" and not _g.tripped)
+_g = SymbolLoopGuard()
+_part = _g.feed('{"changes": [{"player_id": "p1", "delta": 4}], "comment": "Wchodź! ' + "😉" * 30)
+check("emoji: pętla ucięta, JSON domknięty", _g.tripped and _json.loads(_part + close_json(_part))["changes"][0]["delta"] == 4)
+check("pętla frazy przycięta", trim_loop("Zenon lubi Zenona klubu Zenona klubu Zenona klubu Zen") == "Zenon lubi Zenona klubu…")
+check("zwykłe powtórzenie zostaje", trim_loop("Tak, tak, wchodź! ha ha ha!") == "Tak, tak, wchodź! ha ha ha!")
+_sch = judge_schema(["p1"], JudgeConfig(rules="x", extra_properties={"tytul": {"type": "string"}, "chwyt": {"type": "string", "enum": ["a"]}}))
+check("sędzia: limity długości pól tekstowych",
+      _sch["properties"]["comment"]["maxLength"] == 300 and _sch["properties"]["tytul"]["maxLength"] == 300
+      and "maxLength" not in _sch["properties"]["chwyt"]
+      and _sch["properties"]["changes"]["items"]["properties"]["reason"]["maxLength"] == 220)
+
+# --- STT: filtr zmyśleń Whispera i podpowiedź słownictwa
+from hub.config import SttCfg  # noqa: E402
+from hub.engines.stt import build_prompt, clean_segment  # noqa: E402
+
+_P = SttCfg().whisper_prompt
+check("whisper: zmyślenia z napisów wycięte",
+      all(clean_segment(t) == "" for t in ["Dziękuje za oglądanie!", "Dzięki za obejrzenie.", "Napisy wykonane przez społeczność Amara.org",
+                                           "Wszelkie prawa zastrzeżone.", "KONIEC", "[Muzyka]", "♪♪♪", "Zasubskrybuj kanał!",
+                                           "Do zobaczenia w następnym odcinku."]))
+check("whisper: mowa z przekleństwami zostaje",
+      clean_segment("Kurwa, znowu przegrałem!") == "Kurwa, znowu przegrałem!"
+      and clean_segment("Do zobaczenia jutro, Zenon.") == "Do zobaczenia jutro, Zenon."
+      and clean_segment("Koniec gry, wygrałem!") == "Koniec gry, wygrałem!")
+check("whisper: powtórzona podpowiedź i bełkot wycięte",
+      clean_segment("kurwa, chuj, pierdolić, spierdalaj", _P) == "" and clean_segment("Zajnę się", "", 0.0, -1.9) == ""
+      and clean_segment("Kurwa, chuj", _P) == "Kurwa, chuj")
+check("whisper: notatki [muzyka] usunięte z mowy", clean_segment("(śmiech) No weź, serio?") == "No weź, serio?")
+check("whisper: podpowiedź = słownictwo + słowa z gry na końcu",
+      build_prompt(_P, "Zenon, Grażyna").endswith("Zenon, Grażyna") and build_prompt(None, "  ") is None
+      and len(build_prompt(_P, "x" * 900)) == 600)
+
+# --- kreator: Muse i llama.cpp
+from hub.llamacpp_proc import LlamaServerError  # noqa: E402
+from hub.modelsetup import LLAMA_CPP_ASSETS, MUSE, cuda_flavor, llama_cpp_size, muse_fits  # noqa: E402
+
+check("kreator: Muse tylko na karcie NVIDIA 16 GB",
+      muse_fits({"nvidia": True, "vram_gb": 15.9}) and not muse_fits({"nvidia": True, "vram_gb": 12.0})
+      and not muse_fits({"nvidia": False, "vram_gb": 0}))
+check("kreator: CUDA 13.5 od sterownika 580, starsze 12.4",
+      cuda_flavor({"driver": "617.42"}) == "13.5" and cuda_flavor({"driver": "572.16"}) == "12.4"
+      and cuda_flavor({}) == "12.4" and llama_cpp_size({"driver": "617.42"}) == sum(x[1] for x in LLAMA_CPP_ASSETS["13.5"]))
+check("kreator: Muse przypięta (plik, rozmiar, SHA-256)",
+      MUSE.file.endswith("UD-IQ3_M.gguf") and MUSE.size_gb == 13.35 and len(MUSE.sha256) == 64 and len(MUSE.revision) == 40)
+check("llama-server: brak plików = rodzaj missing", LlamaServerError("x", "missing").kind == "missing"
+      and LlamaServerError("y").kind == "failed")
+
+# --- wizja (opcja): projektor na CPU, obrazek tylko w ostatniej wypowiedzi gracza
+from hub.config import LlmCfg  # noqa: E402
+from hub.llamacpp_proc import find_mmproj, server_args  # noqa: E402
+from hub.modelsetup import MUSE_VISION  # noqa: E402
+from hub.pipeline import with_image  # noqa: E402
+
+_a0, _a1 = server_args(LlmCfg(), Path("m.gguf")), server_args(LlmCfg(), Path("m.gguf"), Path("mmproj-x.gguf"))
+check("wizja: domyślnie bez projektora, włączona = mmproj na CPU",
+      "--no-mmproj" in _a0 and "--mmproj" not in _a0 and "--no-mmproj-offload" in _a1 and "--no-mmproj" not in _a1
+      and _a1[_a1.index("--mmproj") + 1] == "mmproj-x.gguf" and LlmCfg().vision is False)
+with tempfile.TemporaryDirectory() as _d:
+    _dd = Path(_d)
+    (_dd / "mmproj-Muse-Glimmer-1.5-30B-BF16.gguf").write_bytes(b"x" * 30)
+    (_dd / "mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf").write_bytes(b"x" * 10)
+    check("wizja: z kilku projektorów wybiera najmniejszy, brak folderu = None",
+          find_mmproj(_dd, LlmCfg().mmproj_pattern).name.endswith("Q4_K_M.gguf") and find_mmproj(None, "*") is None)
+_msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "stare"}, {"role": "assistant", "content": "a"},
+         {"role": "user", "content": "nowe"}]
+with_image(_msgs, "QUJD")
+check("wizja: obrazek tylko w ostatniej wypowiedzi gracza, czysty base64 -> data URL",
+      _msgs[1]["content"] == "stare" and _msgs[3]["content"][0]["image_url"]["url"] == "data:image/jpeg;base64,QUJD"
+      and _msgs[3]["content"][1] == {"type": "text", "text": "nowe"})
+check("wizja: projektor przypięty (Q4_K_M, rozmiar, SHA-256, rewizja Muse)",
+      MUSE_VISION.file.endswith("Q4_K_M.gguf") and MUSE_VISION.size_bytes == 1_664_293_824 and len(MUSE_VISION.sha256) == 64
+      and MUSE_VISION.revision == MUSE.revision)
+
 print(f"\n{ok}/{ok + fail} testów OK")
 sys.exit(1 if fail else 0)

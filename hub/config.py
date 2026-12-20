@@ -88,6 +88,8 @@ class ModelsCfg(BaseModel):
     supertonic_dir: Optional[str] = None
     piper_dir: Optional[str] = None
     whisper_dir: Optional[str] = None
+    llm_gguf_dir: Optional[str] = None       # folder z plikiem GGUF modelu (llm.gguf_pattern), czytany na miejscu
+    llama_server_dir: Optional[str] = None   # folder z llama-server.exe (llama.cpp z CUDA)
     extra_search_roots: list[str] = Field(default_factory=list)
 
 
@@ -101,6 +103,13 @@ class SttCfg(BaseModel):
     cpu_affinity: Optional[str] = None
     use_vad: bool = True
     min_speech_ms: int = 250
+    # Podpowiedź dla Whispera: słownictwo, jakiego ma się spodziewać (przekleństwa pisane bez gwiazdek -
+    # inaczej Whisper „grzecznie” je pomija albo zmienia). Lista, nie zdania: na szumie Whisper potrafi
+    # powtórzyć podpowiedź, a listę filtr zmyśleń rozpozna bez ryzyka wycięcia prawdziwej wypowiedzi.
+    whisper_prompt: Optional[str] = (
+        "Potoczna rozmowa w grze, przekleństwa pisane wprost: kurwa, chuj, pierdolić, spierdalaj, "
+        "jebać, zajebisty, wkurwiać, skurwysyn, pizda, gówno, dupa, cholera.")
+    hallucination_filter: bool = True   # wyrzuca „Dziękuję za obejrzenie”, „Napisy wykonane przez…” itp.
 
 
 class VoicePreset(BaseModel):
@@ -128,8 +137,26 @@ class TtsCfg(BaseModel):
 
 
 class LlmCfg(BaseModel):
+    # llamacpp: Hub sam uruchamia llama-server z plikiem GGUF (domyślnie Muse Glimmer 1.5 30B);
+    # ollama: model z Ollamy (`model`). Gdy llama-server nie wystartuje, Hub przechodzi na Ollamę.
+    backend: Literal["llamacpp", "ollama"] = "llamacpp"
+    fallback_to_ollama: bool = True
+    gguf_pattern: str = "Muse-Glimmer-1.5-30B*.gguf"   # plik modelu (pliki mmproj-* są pomijane)
+    gguf_alias: str = "muse-glimmer-1.5-30b"
+    llamacpp_url: str = "http://127.0.0.1:8090"
+    kv_cache_type: str = "q8_0"
+    # Muse zawsze rozumuje przed odpowiedzią; szablon czatu domyślnie bierze najwyższy poziom (xhigh),
+    # dlatego Hub wysyła go jawnie. think=false -> ten poziom, think=true -> "high".
+    reasoning_effort: Literal["low", "medium", "high", "xhigh"] = "low"
+    reasoning_reserve: int = 1024     # tyle tokenów ponad num_predict zostaje na rozumowanie
+    llamacpp_args: list[str] = Field(default_factory=list)   # dodatkowe argumenty llama-server
+    # Wizja (opcja, domyślnie wyłączona): llama-server ładuje projektor obrazu (mmproj) na procesor, więc nie zabiera
+    # VRAM; gra może wtedy dołączyć do tury obrazek (TurnConfig.image). Koszt: ok. 4 s na turę z obrazkiem 384 px.
+    vision: bool = False
+    mmproj_pattern: str = "mmproj-Muse-Glimmer-1.5-30B*.gguf"
+    load_timeout_s: float = 240
     ollama_url: str = "http://127.0.0.1:11434"
-    model: str = "baytout3/gemma4-12b-qat-uncensored-hauhaucs-balanced:q4_k_m"
+    model: str = "baytout3/gemma4-12b-qat-uncensored-hauhaucs-balanced:q4_k_m"   # model Ollamy (zapasowy)
     allow_runtime_model_switch: bool = False
     think: ThinkValue = False
     num_ctx: int = 16384

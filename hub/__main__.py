@@ -60,26 +60,32 @@ def cmd_models(args: argparse.Namespace) -> int:
             print(f"       źródło: {v.source}, {v.size_mb} MB")
             if v.details.get("voices"):
                 print(f"       głosy: {', '.join(v.details['voices'])}")
-        elif k not in ("parakeet", "whisper", "piper"):  # STT: wystarczy jeden z dwóch; Piper to zapas
+        elif k not in ("parakeet", "whisper", "piper", "llm_gguf", "llama_server"):  # STT: jeden z dwóch; Piper to zapas; LLM niżej
             missing += 1
     if not (res["parakeet"].ok or res["whisper"].ok):
         print("\n! Brak jakiegokolwiek modelu STT (Whisper albo Parakeet).")
         missing += 1
         if v.error:
             print(f"       ! {v.error}")
+    llama_ok = settings.llm.backend == "llamacpp" and res["llm_gguf"].ok and res["llama_server"].ok
+    if settings.llm.backend == "llamacpp":
+        print(f"\n[{'OK  ' if llama_ok else 'BRAK'}] Model główny (llama-server): {settings.llm.gguf_alias}"
+              + ("" if llama_ok else " - Hub użyje modelu zapasowego z Ollamy"))
     try:
         import httpx
 
         r = httpx.get(settings.llm.ollama_url + "/api/tags", timeout=3)
         names = [m["name"] for m in r.json().get("models", [])]
         ok = settings.llm.model in names
-        print(f"\n[{'OK  ' if ok else 'BRAK'}] Ollama LLM: {settings.llm.model}")
+        role = "zapasowy" if settings.llm.backend == "llamacpp" else "główny"
+        print(f"\n[{'OK  ' if ok else 'BRAK'}] Ollama LLM ({role}): {settings.llm.model}")
         print(f"       dostępne: {', '.join(names)}")
-        if not ok:
+        if not ok and not llama_ok:
             missing += 1
     except Exception as e:
-        print(f"\n[BRAK] Ollama nie odpowiada pod {settings.llm.ollama_url} ({e})")
-        missing += 1
+        print(f"\n[{'INFO' if llama_ok else 'BRAK'}] Ollama nie odpowiada pod {settings.llm.ollama_url} ({e})")
+        if not llama_ok:
+            missing += 1
     if args.save:
         print(f"\nZapisano ścieżki do {save_model_paths(discovered_config_paths(res))}")
     return 1 if missing else 0

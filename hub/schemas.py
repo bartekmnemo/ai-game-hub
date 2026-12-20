@@ -72,6 +72,12 @@ class TurnConfig(BaseModel):
     input_format: Literal["auto", "pcm16"] = "auto"
     input_sample_rate: int = 16000
     pause_after_transcript: bool = Field(False, description="Hub czeka na {type: continue|abort} po transkrypcji")
+    image: Optional[str] = Field(None, max_length=3_000_000, description=(
+        "Obrazek do tej tury (JPEG/PNG jako data URL albo czysty base64), np. zrzut ekranu gry. Działa tylko, gdy "
+        "/health -> engines.llm.vision = true; inaczej Hub go pomija. Nie trafia do pamięci rozmowy. Zalecane ~384 px szerokości."))
+    stt_hint: Optional[str] = Field(None, max_length=400,
+                                    description="Słowa z gry ułatwiające rozpoznanie mowy: imiona postaci, nazwy miejsc, "
+                                                "zakazane słowa (tylko Whisper)")
 
 
 class JudgeRequest(JudgeConfig):

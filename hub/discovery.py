@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import glob
 import os
+import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from .config import Settings, base_dir
+from .config import Settings, base_dir, home_dir
 
 SKIP_DIRS = {
     "node_modules", ".git", "__pycache__", "$recycle.bin", "windows", "program files",
@@ -85,6 +86,30 @@ def check_piper(d: Path) -> Optional[dict]:
     if not voices:
         return None
     return {"size_mb": _size_mb(files), "voices": voices}
+
+
+LLM_GGUF_PATTERN = "Muse-Glimmer-1.5-30B*.gguf"   # nadpisywane z settings.llm.gguf_pattern w _discover
+
+
+def find_gguf(d: Path, pattern: str = LLM_GGUF_PATTERN) -> Optional[Path]:
+    """Plik modelu w folderze (bez projektorów mmproj-*, bez części podzielonych innych niż pierwsza)."""
+    files = [f for f in d.glob(pattern) if not f.name.lower().startswith("mmproj")
+             and not re.search(r"-(?!0*1-of-)\d+-of-\d+\.gguf$", f.name) and f.stat().st_size > 1024 * 1_048_576]
+    return sorted(files)[0] if files else None
+
+
+def check_llm_gguf(d: Path) -> Optional[dict]:
+    f = find_gguf(d, LLM_GGUF_PATTERN)
+    if f is None:
+        return None
+    return {"size_mb": _size_mb([f]), "file": f.name}
+
+
+def check_llama_server(d: Path) -> Optional[dict]:
+    exe = d / ("llama-server.exe" if os.name == "nt" else "llama-server")
+    if not exe.exists():
+        return None
+    return {"size_mb": 0.0, "cuda": any(d.glob("ggml-cuda*")), "exe": exe.name}
 
 
 # ---------- kandydaci ----------
@@ -202,6 +227,30 @@ def candidates_piper(s: Settings) -> list[tuple[Path, str]]:
     return c
 
 
+def candidates_llm_gguf(s: Settings) -> list[tuple[Path, str]]:
+    sib = _sibling_app_roots(s)
+    pats = ["*/models", "*/*/models", "*_Models", "*/gguf", "*/*/gguf"]
+    c = [(p, "sibling-app") for p in _glob_under(sib, pats) if p.is_dir()]
+    c += [(p, "hf-cache") for p in _hf_snapshots("models--*Muse-Glimmer*")]
+    lm = Path.home() / ".lmstudio" / "models"
+    if lm.is_dir():
+        c += [(Path(p).parent, "lmstudio") for p in glob.glob(str(lm / "*" / "*" / "*.gguf"))]
+    return c
+
+
+def candidates_llama_server(s: Settings) -> list[tuple[Path, str]]:
+    exe = "llama-server.exe" if os.name == "nt" else "llama-server"
+    found = [Path(p).parent for p in _glob_under(_sibling_app_roots(s), [f"*llama*/{exe}", f"*llama*/bin/{exe}",
+                                                                          f"*llama*/build/bin/Release/{exe}",
+                                                                          f"*/*llama*/{exe}"])]   # np. D:\\AI_apps\\llama-cpp-cuda z D:\\Program Files
+    tools = home_dir() / "tools"   # llama.cpp pobrany kreatorem modeli
+    if tools.is_dir():
+        found += [p.parent for p in tools.glob(f"llama.cpp-*/{exe}")]
+    # najnowsza kompilacja wygrywa (Muse 1.5 wymaga świeżego llama.cpp), z CUDA przed CPU
+    found.sort(key=lambda d: (any(d.glob("ggml-cuda*")), (d / exe).stat().st_mtime), reverse=True)
+    return [(d, "sibling-app") for d in found]
+
+
 SPECS: dict[str, tuple[str, str, Callable[[Path], Optional[dict]], Callable[[Settings], list[tuple[Path, str]]], str]] = {
     # key: (label, config_field, validator, candidates, deep-scan marker file)
     "parakeet": ("Parakeet TDT 0.6B v3 (STT na CPU, opcjonalny)", "parakeet_dir", check_parakeet, candidates_parakeet, "encoder-model.int8.onnx"),
@@ -209,6 +258,9 @@ SPECS: dict[str, tuple[str, str, Callable[[Path], Optional[dict]], Callable[[Set
     "supertonic": ("Supertonic 3 (TTS, CPU ONNX)", "supertonic_dir", check_supertonic, candidates_supertonic, "vector_estimator.onnx"),
     "piper": ("Piper (TTS fallback, CPU)", "piper_dir", check_piper, candidates_piper, "*.onnx.json"),
     "whisper": ("Whisper / faster-whisper (STT)", "whisper_dir", check_whisper, candidates_whisper, "model.bin"),
+    "llm_gguf": ("Model językowy GGUF (Muse Glimmer 1.5 30B)", "llm_gguf_dir", check_llm_gguf, candidates_llm_gguf, "*.gguf"),
+    "llama_server": ("llama.cpp (llama-server, CUDA)", "llama_server_dir", check_llama_server, candidates_llama_server,
+                     "llama-server.exe" if os.name == "nt" else "llama-server"),
 }
 
 
@@ -289,6 +341,8 @@ def discover(settings: Settings, deep: bool = False) -> dict[str, ModelInfo]:
 
 
 def _discover(settings: Settings) -> dict[str, ModelInfo]:
+    global LLM_GGUF_PATTERN
+    LLM_GGUF_PATTERN = settings.llm.gguf_pattern or LLM_GGUF_PATTERN
     results: dict[str, ModelInfo] = {}
     for key, (label, field_name, check, cands, marker) in SPECS.items():
         info = ModelInfo(key=key, label=label)

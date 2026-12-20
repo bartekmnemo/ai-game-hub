@@ -70,7 +70,7 @@ Wszystkie pola są opcjonalne poza `user_text`, które jest wymagane tylko w try
   "json_schema": { ... },              // włącza Structured Output (JSON Schema)
   "speech_field": "reakcja_npc",       // które pole JSON czytać na głos (domyślnie wykrywane)
   "chronicle_field": "notatka_do_kroniki", // pole JSON dopisywane automatycznie do Kroniki
-  "think": false,                      // true | false | "low" | "medium" | "high" | null (= config.yaml)
+  "think": false,                      // true | false | "low" | "medium" | "high" | null (= config.yaml); patrz niżej
   "model": null,                       // ignorowane/odrzucane, gdy allow_runtime_model_switch=false
   "options": {"temperature": 0.9, "num_predict": 200}, // nadpisanie parametrów Ollamy (bez num_ctx)
   "stream_tokens": false,              // WS: wysyłaj llm_token
@@ -87,7 +87,10 @@ Wszystkie pola są opcjonalne poza `user_text`, które jest wymagane tylko w try
   // tylko voice-turn
   "input_format": "auto",              // auto (WebM/Opus, OGG, WAV, MP3...) | pcm16
   "input_sample_rate": 16000,          // dla pcm16 (s16le mono)
-  "pause_after_transcript": false      // true = Hub czeka na decyzję gry po transkrypcji
+  "pause_after_transcript": false,     // true = Hub czeka na decyzję gry po transkrypcji
+  "stt_hint": "Zenon, Grażyna, klub Pod Kogutem", // słowa z gry dla Whispera: imiona, nazwy (≤ 400 znaków); bez słów,
+                                                  // za które gra daje punkty lub kary - podpowiedź zwiększa szansę, że padną
+  "image": "data:image/jpeg;base64,..."           // opcjonalnie: obrazek do tej tury (np. zrzut ekranu gry), patrz niżej
 }
 ```
 
@@ -131,14 +134,18 @@ Zawsze bez klucza.
 {
   "status": "ok",                       // ok | starting | degraded
   "engines": {
-    "stt": {"ready": true, "engine": "whisper-large-v3 (cuda int8_float16) + zapasowy parakeet"},
+    "stt": {"ready": true, "engine": "parakeet-tdt-0.6b-v3 (CPU int8) + zapasowy whisper"},
     "tts": {"ready": true, "engine": "supertonic", "fallback": "piper", "default_voice": "M1"},
-    "llm": {"ready": true, "warm": true, "model": "baytout3/gemma4-12b-...", "think_default": false,
-            "num_ctx": 16384, "allow_runtime_model_switch": false, "queue_waiting": 0}
+    "llm": {"ready": true, "warm": true, "model": "muse-glimmer-1.5-30b", "backend": "llamacpp",
+            "fallback_reason": null, "fallback_kind": null, "reasoning_effort": "low", "think_default": false,
+            "num_ctx": 32768, "allow_runtime_model_switch": false, "queue_waiting": 0, "vision": false}
   },
   "voices": [{"id": "F1", "engine": "supertonic", "gender": "female"}, {"id": "piper:gosia", "engine": "piper"}],
   "models": {"parakeet": {"path": "...", "ok": true, "source": "hf-cache"}},
-  "ollama": {"reachable": true, "models": [...], "loaded": [{"name": "...", "vram_gb": 7.38, "on_gpu_percent": 100}]},
+  "llm_server": {"backend": "llamacpp", "reachable": true, "version": "llama.cpp b13536-...", "models": [...],
+                 "loaded": [{"name": "muse-glimmer-1.5-30b", "size_gb": 13.35, "context": 32768}]},
+  "ollama": { ... },                    // to samo co llm_server (stara nazwa, zostaje dla zgodności)
+  "ollama_env": null,                   // wskazówki dla Ollamy; null, gdy działa llama-server
   "resources": {"hub_ram_mb": 1250, "gpu": {"vram_used_mb": 10100, "vram_total_mb": 16303}},
   "tunnel": {"enabled": false, "url": null}
 }
@@ -146,9 +153,41 @@ Zawsze bez klucza.
 
 Przed pierwszą turą gra powinna poczekać na `status == "ok"`. W stanie `starting` silniki jeszcze się rozgrzewają, zwykle przez 10–30 s.
 
+**Silnik LLM.** `engines.llm.backend` to `llamacpp` (Muse w `llama-server`, domyślnie) albo `ollama`.
+Gdy `llama-server` nie wystartuje, Hub przechodzi na model zapasowy z Ollamy: wtedy `backend` = `ollama`,
+a `fallback_reason` mówi dlaczego. `fallback_kind`: `missing` (Muse jeszcze niepobrana - kreator modeli),
+`too_small` (karta poniżej 16 GB VRAM, Gemma jest tu właściwym modelem) albo `failed` (pliki są, ale serwer nie wstał,
+np. karta zajęta przez inny program). Gra nie musi nic zmieniać: żądania i odpowiedzi są takie same.
+
+**Wizja (opcja).** `engines.llm.vision = true`, gdy użytkownik włączył w Hubie **⚙️ Ustawienia → Postacie widzą obraz z gry**
+(Muse ładuje wtedy projektor obrazu na procesor; przy braku pliku Hub pobiera go po potwierdzeniu, ok. 1,7 GB).
+Gra może wtedy dołączyć do tury pole `image`: JPEG lub PNG jako data URL albo czysty base64, do 3 MB tekstu.
+Obrazek trafia do ostatniej wypowiedzi gracza tylko w tej turze i nie jest zapisywany w pamięci rozmowy.
+Zalecana szerokość to ok. 384 px: odpowiedź trwa wtedy ok. 4 s dłużej (512 px ok. 8 s). Gdy `vision = false`, Hub pole pomija.
+Co jest na obrazku, gra opisuje sama w `world_context` (np. „to widok zza pleców gracza”). Lokalny Hub ma też
+`GET/POST /api/vision` (`{"enabled": true}`) do przełącznika w Ustawieniach.
+
+Sędzia startuje od razu po odpowiedzi NPC, równolegle z syntezą mowy; zdarzenia `judging` / `score_update` i tak przychodzą po `tts_done`.
+Pola tekstowe werdyktu mają limity długości, a powtórzoną w kółko frazę Hub przycina do jednej (Muse czasem się zapętla).
+`num_predict` ogranicza samą odpowiedź także przy Muse; odpowiedź ucięta przez limit albo pętlę emoji ma domknięty JSON
+i `done_reason` = `length` / `loop`.
+
+Muse **zawsze** krótko rozumuje przed odpowiedzią. Pole `think` wybiera poziom tego rozumowania:
+`false`/`null` = `llm.reasoning_effort` z configu (`low`), bez zdarzeń `llm_thinking`; `true` = `high`;
+`"low" | "medium" | "high"` = ten poziom. Myśli trafiają do `thinking` / `llm_thinking` tylko wtedy, gdy żądanie o nie prosi
+(`think` różne od `false`). Do `num_predict` Hub dolicza `llm.reasoning_reserve` tokenów na rozumowanie,
+więc limit długości dotyczy samej odpowiedzi. Z Muse pierwszy token odpowiedzi przychodzi po ~3–6 s (Gemma: ~0,3 s).
+
 ### `POST /api/stt`
 Body: surowe audio (`Content-Type: audio/webm`, `audio/wav`, `audio/ogg`...) **albo** `multipart/form-data` z plikiem.
 Dla surowego PCM s16le mono dodaj `?pcm_rate=16000`.
+Słowa z gry (imiona postaci, nazwy miejsc) podaj w `?hint=Zenon, Grażyna` (≤ 400 znaków) - to samo co `stt_hint` w turze.
+
+Whisper dostaje podpowiedź słownictwa (`stt.whisper_prompt`, domyślnie potoczne przekleństwa pisane wprost) i słowa z gry
+na jej końcu. Rzadkie imiona rozpoznaje wtedy wyraźnie lepiej (test: błąd słów 22,6% → 12,1%). Filtr zmyśleń
+(`stt.hallucination_filter`) wyrzuca typowe teksty z napisów filmowych („Dziękuję za oglądanie”, „Napisy wykonane przez…”,
+„Wszelkie prawa zastrzeżone”), powtórzoną podpowiedź i fragmenty, których model sam jest bardzo niepewny.
+Każde nagranie rozpoznawane jest od zera (bez kontekstu poprzedniego).
 
 - `200` → `{"text": "Dzień dobry...", "ms": 180, "audio_s": 2.4}`
 - `422` → `{"error": "empty_audio", "message": "Nie wykryto mowy..."}` (cisza / szum)
@@ -211,6 +250,7 @@ Gra bez punktów, np. wolny świat, po prostu nie wysyła `judge`. Flaga typu �
   "min_delta": -5, "max_delta": 5, // Hub przycina zmiany do tych granic
   "show_scores": true,             // sędzia widzi aktualną punktację (punktacja zależna)
   "extra_properties": {"wpuszczeni": {"type": "array", "items": {"type": "string"}}}, // dodatkowe pola werdyktu
+                                    // pole tekstowe bez enum/maxLength dostaje maxLength 300 (reason: 220, comment: 300)
   "apply": true,                   // false = tylko propozycja, punkty bez zmian
   "stream_thinking": false         // WS: zdarzenia judge_thinking
 }
